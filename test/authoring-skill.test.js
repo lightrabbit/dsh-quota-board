@@ -100,7 +100,7 @@ test('skill resources: short Chinese manual, hard stop conditions, no supplier-s
     const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
     assert.equal(pkg.exports['./skills/*'], './skills/*');
     assert.equal(pkg.files.includes('skills/'), true);
-    assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-skill'], '>=0.3.0-rc.4 <0.5.0-0');
+    assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-skill'], '>=0.3.0-rc.1 <0.5.0-0');
     assert.equal(pkg.devDependencies['@deepseek-ai/dsh-skill'], '0.3.0-rc.4');
 
     const files = await walkFiles(SKILL_DIR);
