@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-quota-board)](https://www.npmjs.com/package/dsh-quota-board)
 [![license](https://img.shields.io/npm/l/dsh-quota-board)](https://github.com/lightrabbit/dsh-quota-board/blob/master/LICENSE)
 [![node](https://img.shields.io/node/v/dsh-quota-board)](https://github.com/lightrabbit/dsh-quota-board/blob/master/package.json)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0-blueviolet.svg)](https://github.com/lightrabbit/dsh-quota-board/blob/master/package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0--0-blueviolet.svg)](https://github.com/lightrabbit/dsh-quota-board/blob/master/package.json)
 [![GitHub stars](https://img.shields.io/github/stars/lightrabbit/dsh-quota-board?style=social)](https://github.com/lightrabbit/dsh-quota-board)
 
 **简体中文** · [English](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/README.en.md)
@@ -52,7 +52,7 @@
 
 ## 30 秒安装
 
-**环境要求**：DSH `>=0.3.0-rc.4 <0.5.0`（**同时兼容 DSH 0.3.0 与 0.4.0 系列**）、Node `>=24 <25`。
+**环境要求**：DSH `>=0.3.0-rc.4 <0.5.0-0`（**同时兼容 DSH 0.3.0 与 0.4.0 系列**；`<0.5.0-0` 同时拦截未经验证的 `0.5.0` 预发布版）、Node `>=24 <25`。
 
 **1. 安装**（npm 包内置构建产物，无构建步骤）：
 

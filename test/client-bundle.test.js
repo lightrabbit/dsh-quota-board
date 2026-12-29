@@ -108,12 +108,12 @@ test('manifest: client half declares its slot/locale packages, bundle declares i
     assert.equal(pkg.exports['./contract'].types, './dist/contract/index.d.ts');
 });
 
-test('manifest: the package supports DSH 0.3.x and 0.4.x while dev dependencies stay pinned to 0.3', () => {
-    assert.equal(pkg.engines.dsh, '>=0.3.0-rc.4 <0.5.0');
+test('manifest: the package supports DSH 0.3.x and 0.4.x and excludes 0.5.0 prereleases while dev dependencies stay pinned to 0.3', () => {
+    assert.equal(pkg.engines.dsh, '>=0.3.0-rc.4 <0.5.0-0');
     assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'], '~4.2.1 || ~4.3.0');
     assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '~3.20.1 || ~3.21.0');
-    assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-credentials'], '>=0.3.0-rc.4 <0.5.0');
-    assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '>=0.3.0-rc.4 <0.5.0');
+    assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-credentials'], '>=0.3.0-rc.4 <0.5.0-0');
+    assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '>=0.3.0-rc.4 <0.5.0-0');
     for (const [name, range] of Object.entries(pkg.devDependencies)) {
         if (!name.startsWith('@deepseek-ai/dsh-')) continue;
         assert.equal(range, '0.3.0-rc.4', `${name} must pin the 0.3.0-rc.4 harness packages`);
