@@ -1,0 +1,95 @@
+# 发布手册：签名 tag + 人工审批 + npm OIDC（Trusted Publisher）
+
+本手册参考 `dsh-session-webhook` 已上线的发布链，适配本仓的 pnpm 包管理与预构建产物布局。本仓的发布物为预构建 npm 包（`dist/` 已随包构建好，消费者安装后**无需现场构建**）。
+
+正式版本发布采用 **签名版本提交、签名 annotated tag、不可变候选包（SHA-256 锁定）、GitHub 环境人工审批、npm Trusted Publisher OIDC + provenance** 五层约束；日常正式发版**禁止在开发机上直接 `npm publish`**（初始 `0.3.0-rc.1` 一次性手动首发属建包引导特例，此后不再使用）。
+
+## 1. 一次性人工配置（只有维护者能完成）
+
+### GitHub（已随 CI 接入配置）
+
+1. **仓库可见性**：仓库需为 **Public**（私有仓库无法生成公开可验证的 provenance，且本仓 Environments 保护规则依赖公开仓库或付费计划）。
+2. **Environments → `npm-publish`**：启用 **Required reviewers**（指定维护者 `lightrabbit`）；`Deployment branches and tags` 选择自定义 tag 策略并添加 `v*.*.*`。
+3. **`github-release` Environment**：部署分支/标签策略同样限制为 tag `v*.*.*`（此环境仅授权 `contents: write` 创建 GitHub Release，无 OIDC 权限）。
+4. **分支保护 `master`**：启用 **Require signed commits**、**Require linear history**、**Do not allow force pushes / deletions**（单人维护模型下普通签名提交可直接推送）。不要用 GitHub UI 的 squash/rebase 合并（会丢 SSH 签名），用本地签名提交。
+5. **Tag ruleset**：`refs/tags/v*.*.*` 禁止 update（改写）和 deletion（删除）。
+6. **签名公钥**：维护者的 SSH **签名公钥**（Signing key，不只是 Authentication key）必须已添加到 GitHub 账户（CI 会通过 `gh api users/<owner>/ssh_signing_keys` 拉取它离线验签）。
+
+### npm（首次走 CI 前必须在网页配置一次）
+
+包已经存在（`0.3.0-rc.1` 已首发），在 npmjs.com 打开 **`dsh-quota-board` → Settings → Publishing access → Trusted Publisher**，选择 **GitHub Actions** 并填写：
+
+| 字段 | 值 |
+|---|---|
+| Provider | GitHub Actions |
+| Organization or user | `lightrabbit` |
+| Repository | `dsh-quota-board` |
+| Workflow filename | `release.yml`（只填文件名，不带路径） |
+| Environment name | `npm-publish`（**必须填，不能留空**） |
+| Allowed actions | 显式勾选 **npm publish**（不能只保留默认的 stage 权限） |
+
+**配置完成前不要推送发布 tag。** CI 和仓库均**不保存 `NPM_TOKEN`**：审批通过后 `publish` job 才获得 `id-token: write` 换取短期 npm OIDC 身份。npm 版本不可覆盖，重发必须升版本号。
+
+### 本地签名配置
+
+```bash
+git config user.signingkey /path/to/public-signing-key.pub   # 本机已配置
+git config gpg.format ssh
+git config commit.gpgsign true
+# 本地 git verify-commit / verify-tag 需要 allowed_signers 文件（本机已配置 gpg.ssh.allowedsignersfile）：
+git config gpg.ssh.allowedsignersfile /path/to/allowed_signers
+```
+
+签名私钥只留在维护者的安全存储（如硬件密钥 / 1Password agent），**绝不能进仓库或 CI**。
+
+## 2. 准备签名版本提交（本地执行，不自动推送）
+
+在代码已合入 `master`、远端同步且本地 `pnpm run verify` 可跑通的状态下执行：
+
+```bash
+# 预发布版本直接写显式版本号（如当前 0.3.0-rc.1 要发 0.3.0-rc.2）：
+pnpm run release:prepare -- 0.3.0-rc.2
+# 也支持 patch / minor / major（如 patch 从 0.3.0 到 0.3.1；0.3.0-rc.1 到正式版 0.3.0 可直接显式写 0.3.0）：
+pnpm run release:prepare -- patch
+```
+
+`scripts/prepare-release.mjs` 会依次检查：工作区干净、当前分支为 `master`、`commit.gpgsign=true` 且 `gpg.format=ssh`、远端 `master` 没有本地未包含的提交、本地新增提交与 HEAD 均签名有效；然后跑 `pnpm install --frozen-lockfile` 和 `pnpm run verify`（类型检查 + 严格 ESLint + 构建 + 全部离线测试 + 打包检查），确认本地与远端都没有同名 tag、npm registry 上该版本返回 404 未占用，再更新 `package.json` 版本号、创建 SSH 签名提交 `chore(release): 发布 vX.Y.Z` 与签名 annotated tag 并本地验签（版本号必须严格高于当前版本，禁止回退或重发同版本）。
+
+审查后**严格分两步推送（必须先推 `master` 再推 tag）**：
+
+```bash
+git log --show-signature -1
+git verify-tag vX.Y.Z
+git push origin master
+git push origin vX.Y.Z
+```
+
+发布 CI 会校验 tag 指向的提交**正好是远端 `master` 的 HEAD**（不允许游离提交或未合入代码发包），因此不要用 `--follow-tags` 一次性推送。**推送 tag 属于发版动作，agent 必须取得维护者明确授权后才可执行。**
+
+## 3. 人工审批前确认什么
+
+tag 只触发 `Release → candidate` job（只有 `contents: read` 权限），该 job 会：
+
+1. 校验 tag 格式（支持 `vX.Y.Z` 与 `vX.Y.Z-rc.N`）与 `package.json` 版本一致、属于本仓库。
+2. 通过 GitHub API 检查 HEAD 提交 `verified: true` 且 `reason: valid`、作者与提交者邮箱一致。
+3. 拉取维护者在 GitHub 登记的 SSH Signing keys，用 `ssh-keygen` 离线验证 HEAD 提交与 annotated tag 签名，且 tag 签名者与提交者邮箱一致。
+4. 确认 tag 指向远端 `master` 的 HEAD，且 npm registry 上该版本返回 **HTTP 404（未占用）**。
+5. `pnpm install --frozen-lockfile --ignore-scripts` 后跑 `pnpm run verify` 全套检查，再用 `npm pack --ignore-scripts` 生成候选 `.tgz`，并对**候选包实体文件**校验必要产物、`exports` 目标、随包 skill 关键文件（`SKILL.md`、脚手架与校验脚本）、README 相对链接随包可达、无 `package-lock.json` / `.env`。
+6. 计算候选包 SHA-256 并上传为 Actions artifact（保留 7 天），在运行摘要中列出版本、commit、包文件名、SHA-256 与本次提交清单。
+
+核对摘要与提交后，到 GitHub Actions 该次运行点击 **Review deployments → Approve and deploy**（`npm-publish` 环境）。点拒绝不会产生任何 npm 版本或 GitHub Release。
+
+## 4. 批准后发生什么
+
+- `publish` job 进入 `npm-publish` 环境，拿到 `id-token: write`。**它只下载审批前的候选 artifact**（放在工作区之外的 `${{ runner.temp }}/release-candidate`），复查 HEAD / `origin/master` / tag 均未漂移，用 `scripts/publish-candidate.mjs` 核对包名、文件名、SHA-256 与包内版本后，以固定版本 npm CLI（`npm@11.15.0`）执行 `npm publish <候选包> --provenance --tag latest`：**不重新构建、不安装本插件依赖、不运行任何生命周期构建脚本**。
+  - **为什么显式带 `--tag latest`**：npm CLI 对 `X.Y.Z-rc.N` 预发布版本强制要求显式 `--tag`（缺失直接报错拒绝发布）；本仓与 DSH 自身一致将 RC 放在 `latest`，保证 README 默认安装命令 `dsh plugin --profile web add dsh-quota-board` 始终装到当前版本。如需将预发布改投 `next`，只需修改 `scripts/publish-candidate.mjs` 中的 `PUBLISH_DIST_TAG` 常量并配测试。
+- 若 npm 上已存在同版本，`publish-candidate.mjs` 会核对远端 `dist.integrity` 与发布签名是否与本地候选字节完全一致：一致则幂等跳过重复上传，不一致则立即报错终止。
+- 随后独立的 `release` job（`github-release` 环境，有 `contents: write`、无 OIDC）用**同一个 `.tgz`** 创建（或补齐上传）GitHub Release，附件附在 GitHub Releases 页面。
+
+## 5. 边界与故障处理
+
+- **候选包位置红线**：下载 artifact 的目标目录必须在仓库工作区之外。`actions/checkout` 会先清空工作区，历史上同类发布链曾因把候选包放进工作区、后续 checkout 清掉目录而 ENOENT。
+- **tag 不可改写**：`v*.*.*` ruleset 禁止删除与更新 tag。若推错了代码或版本号：到 Actions **拒绝审批**（未批准则不会发布任何东西），确认 CI 未在跑后如需清理错误 tag 由维护者人工在网页处理；不要试图原地覆盖已发布 npm 版本，代码问题通过新的签名版本修复。
+- **npm 侧 Trusted Publisher 未配好导致 `publish` 失败**：npm 上不会产生该版本。**先不要动 tag**，去 npm 包设置里按第 1 节配好 Trusted Publisher；若此期间 `origin/master` 仍停在该 tag 对应的提交未前进，可直接在 GitHub Actions 里 **Re-run failed jobs** 重跑 `publish`（会复用原候选 artifact，成功后自动补建 GitHub Release）；若 `master` 已有新提交，防漂移检查会拦住重跑，此时升一个新版本号重走流程。
+- 发布只交付 npm 包与 GitHub Release，**不会自动安装到任何 DSH profile，也不会重启宿主进程**。
+- 发布后人工核对：`npm view dsh-quota-board@<版本> dist.integrity` 与 npm 页面 provenance 徽章、`npm audit signatures`、GitHub Release 附件 SHA-256、tag 与 commit 的 `Verified` 状态。

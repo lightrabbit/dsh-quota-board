@@ -86,6 +86,8 @@
     "build:test": "tsc -p tsconfig.client-lib.json",
     "verify:pack": "node scripts/check-pack.mjs",
     "verify:mutants": "node scripts/mutation-check.mjs",
+    "release:prepare": "node scripts/prepare-release.mjs",
+    "release:verify": "node scripts/verify-release.mjs",
     "prepare": "npm run build"
   },
   "peerDependencies": {

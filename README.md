@@ -277,6 +277,7 @@ npm/包名是 `dsh-quota-board`，而运行期 Loader 行 id 叫 `quota-board`�
 - [`docs/DESIGN.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/DESIGN.md) —— 早期设计基线（历史演进记录；与现行实现冲突时以 `DETAIL.md` / `ADAPTERS.md` / 本 README 为准）
 - [`skills/quota-adapter-authoring/SKILL.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/SKILL.md) —— 外部适配器生成 skill 手册
 - [`examples/host-only-adapter-bundle/`](https://github.com/lightrabbit/dsh-quota-board/blob/master/examples/host-only-adapter-bundle/README.md) —— 默认不安装的外部适配器示例包
+- [`docs/RELEASING.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/RELEASING.md) —— 发布手册：签名 tag、CI 候选包校验、人工审批与 npm OIDC provenance
 - [`AGENTS.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/AGENTS.md) —— 开发约定、术语表、代码风格与提交规范
 
 ## 开发

@@ -4,7 +4,7 @@
 
 **脱敏红线（同对外发布插件标准）**：任何入库文件（含本文件、注释、测试 fixture、文档、提交信息）不得出现特定机器的环境信息——家目录绝对路径、内网 IP、内网域名、机器名、真实 profile 名、用户名等。示例一律用占位符：`$DSH_HOME`、`127.0.0.1:3080`、`example.com`、`provider-x`。本机专属信息写在不入库的 `AGENTS.local.md`（已加入 `.gitignore`，DSH 会自动一并加载）。
 
-细节按渐进式披露查阅，不在本文件重复搬运：功能与命名备注见 `README.md`，当前实现细节见 `docs/DETAIL.md`，早期设计基线（历史演进记录）见 `docs/DESIGN.md`（冲突以 `DETAIL`/`ADAPTERS`/`README` 为准），适配器公开契约见 `docs/ADAPTERS.md`，生成外部适配器的固定流程见 `skills/quota-adapter-authoring/SKILL.md`。模块级专属约定可放对应目录的 `AGENTS.md`。
+细节按渐进式披露查阅，不在本文件重复搬运：功能与命名备注见 `README.md`，当前实现细节见 `docs/DETAIL.md`，早期设计基线（历史演进记录）见 `docs/DESIGN.md`（冲突以 `DETAIL`/`ADAPTERS`/`README` 为准），适配器公开契约见 `docs/ADAPTERS.md`，npm 发布链与一次性配置见 `docs/RELEASING.md`，生成外部适配器的固定流程见 `skills/quota-adapter-authoring/SKILL.md`。模块级专属约定可放对应目录的 `AGENTS.md`。
 
 ## 提交信息
 
@@ -13,7 +13,8 @@
 - **必须用简体中文**：格式 `type(scope): 中文描述`，`type` 与 `scope` 保留英文，例如 `fix(tool): 修正无凭据时的错误提示`、`docs(agents): 补充开发约定`。
 - 正文也用中文，可夹代码标识符、路径、协议字段原文；多行正文用 `-` 列表，写清「改了什么 / 为什么 / 怎么验证」，不只留一行标题。
 - 只 `git add` 本次修改的**显式文件列表**（禁止 `git add -A` / `git add .`），提交前核对 `git status --short`，不裹挟他人或无关改动。
-- 包已公开发布到 npm（`publishConfig.access: public`）；**任何后续版本号变更、`npm publish`、`git push`、git tag 推送或开启自动发布流水线，都必须先取得用户单独明确要求**，严禁擅自运行 `npm publish` 或开启自动发布流水线。
+- 包已公开发布到 npm（`publishConfig.access: public`），正式发版走 `.github/workflows/release.yml`（签名 tag → `npm-publish` 环境人工审批 → npm Trusted Publisher OIDC `--provenance`），流程见 `docs/RELEASING.md`。日常正式发版用 `pnpm run release:prepare -- <版本>` 本地生成签名 release 提交与 tag，**禁止在开发机手工 `npm publish` 正式版**（初始建包手动首发除外）。
+- **任何后续版本号变更（含运行 `release:prepare`）、`git push`、git tag 创建/推送，都必须先取得用户单独明确要求**；`release:prepare` 只在本地产出，严禁 agent 擅自推送 tag 触发发布流水线或跳过审批。
 
 ## 语言与文案
 

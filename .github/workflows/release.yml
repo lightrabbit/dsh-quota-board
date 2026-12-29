@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+# 构建 job 只有读权限；npm OIDC 与仓库写权限只出现在人工审批后的下游 job。
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: 校验签名并构建发布候选
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.candidate.outputs.version }}
+      tag: ${{ steps.candidate.outputs.tag }}
+      filename: ${{ steps.candidate.outputs.filename }}
+      sha256: ${{ steps.candidate.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - name: 获取远端 master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${GITHUB_REF_NAME}" --jq '{tag:.ref, objectType:.object.type}'
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/$(git rev-parse "${GITHUB_REF_NAME}")" --jq '.object.sha')" = "$(git rev-parse HEAD)"
+      - name: 校验 tag、签名、版本和提交历史
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git config gpg.format ssh && node scripts/verify-release.mjs --ci --identity-only
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.28.5
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: 全套验证后生成不可变候选包并实包校验
+        id: candidate
+        run: |
+          pnpm run verify
+          rm -rf artifacts/release
+          mkdir -p artifacts/release
+          pack_json="$(npm pack --ignore-scripts --pack-destination artifacts/release --json)"
+          filename="$(printf '%s' "$pack_json" | jq -r '.[0].filename')"
+          version="$(printf '%s' "$pack_json" | jq -r '.[0].version')"
+          package="artifacts/release/$filename"
+          test -f "$package"
+          sha256="$(sha256sum "$package" | cut -d ' ' -f 1)"
+          node scripts/verify-release.mjs --pack-file "$package" "$version" "$sha256"
+          {
+            echo "version=$version"
+            echo "tag=$GITHUB_REF_NAME"
+            echo "filename=$filename"
+            echo "sha256=$sha256"
+          } >> "$GITHUB_OUTPUT"
+          printf '发布候选：%s\nSHA-256：%s\n' "$package" "$sha256"
+      - name: 保存审批所需的完整信息
+        run: |
+          # shellcheck disable=SC2016
+          {
+            echo '# 发布候选'
+            echo
+            echo '- 版本：`${{ steps.candidate.outputs.tag }}`'
+            echo '- 提交：`${{ github.sha }}`'
+            echo '- 包文件：`${{ steps.candidate.outputs.filename }}`'
+            echo '- 包 SHA-256：`${{ steps.candidate.outputs.sha256 }}`'
+            echo
+            echo '## 本次提交'
+            echo
+            echo '```text'
+            previous="$(git tag --list 'v*.*.*' --sort=-version:refname | grep -Fxv "${GITHUB_REF_NAME}" | head -1 || true)"
+            if [ -n "$previous" ]; then range="${previous}..HEAD"; else range="HEAD"; fi
+            git log --reverse --format='%h %s' "$range"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-candidate-${{ steps.candidate.outputs.version }}
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: 人工批准后发布同一个候选包
+    needs: candidate
+    runs-on: ubuntu-latest
+    environment:
+      name: npm-publish
+      url: https://www.npmjs.com/package/dsh-quota-board
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # 候选包必须落在仓库工作区之外：checkout 会清空工作区，放进来会被删掉。
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-candidate-${{ needs.candidate.outputs.version }}
+          path: ${{ runner.temp }}/release-candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: 防止批准后提交或 tag 已漂移
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse origin/master)" = "${{ github.sha }}"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/$(git rev-parse "${GITHUB_REF_NAME}")" --jq '.object.sha')" = "${{ github.sha }}"
+      - name: 校验候选包哈希并发布到 npm（OIDC provenance）
+        env:
+          RELEASE_NPM: npm@11.15.0
+        run: |
+          node scripts/publish-candidate.mjs "${RUNNER_TEMP}/release-candidate/${{ needs.candidate.outputs.filename }}" "${{ needs.candidate.outputs.version }}" "${{ needs.candidate.outputs.sha256 }}"
+
+  release:
+    name: 创建 GitHub Release
+    needs: [candidate, publish]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases
+    permissions:
+      contents: write
+      id-token: none
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-candidate-${{ needs.candidate.outputs.version }}
+          path: ${{ runner.temp }}/release-candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - name: 只根据已批准的同一候选包创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.candidate.outputs.version }}
+          TAG: ${{ needs.candidate.outputs.tag }}
+          SHA256: ${{ needs.candidate.outputs.sha256 }}
+          FILENAME: ${{ needs.candidate.outputs.filename }}
+        run: |
+          package="${RUNNER_TEMP}/release-candidate/$FILENAME"
+          printf '%s  %s\n' "$SHA256" "$package" | sha256sum --check
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/$(git rev-parse "${GITHUB_REF_NAME}")" --jq '.object.sha')" = "${{ github.sha }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$package" --clobber
+            exit 0
+          fi
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          previous="$(git tag --list 'v*.*.*' --sort=-version:refname | grep -Fxv "$TAG" | head -1 || true)"
+          if [ -n "$previous" ]; then range="${previous}..${TAG}"; else range="$TAG"; fi
+          {
+            echo '## 变更'
+            echo
+            git log --reverse --format='- %s (%h)' "$range"
+            echo
+            echo '## 安全与验证'
+            echo
+            echo '- tag、提交及 tag 签名均使用 GitHub 已登记的维护者公钥验证。'
+            echo '- 发布包由审批前 job 构建与测试，审批后仅校验 SHA-256，不重新构建。'
+            echo "- npm：https://www.npmjs.com/package/${PKG_NAME}/v/${VERSION}"
+          } > "${RUNNER_TEMP}/release-notes.md"
+          gh release create "$TAG" "$package" --verify-tag --title "$TAG" --notes-file "${RUNNER_TEMP}/release-notes.md"
