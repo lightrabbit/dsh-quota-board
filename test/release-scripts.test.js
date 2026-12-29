@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { parseReleaseSpec, resolveNextVersion } from '../scripts/prepare-release.mjs';
-import { buildPublishArgs, PUBLISH_DIST_TAG, parseStageResult, queryRegistryVersion, tarballFileName, verifyPackage } from '../scripts/publish-candidate.mjs';
+import { buildPublishArgs, PUBLISH_DIST_TAG, queryRegistryVersion, tarballFileName, verifyPackage } from '../scripts/publish-candidate.mjs';
 import { checkPackedManifest, collectRelativeLinks, repositorySlug, verifyCandidateTarball } from '../scripts/verify-release.mjs';
 
 // 造一个符合 npm 目录布局（package/...）的合成 tgz，避免测试触发真实 npm pack 或构建。
@@ -56,7 +56,7 @@ test('发布脚本：tarball 命名兼容 scoped 与普通包名', () => {
     assert.equal(tarballFileName('@scope/dsh-demo', '1.2.3'), 'scope-dsh-demo-1.2.3.tgz');
 });
 
-test('发布脚本：npm stage publish 参数显式携带 --tag（预发布缺 --tag 会被 npm 拒绝）与 provenance', () => {
+test('发布脚本：npm stage publish 参数显式携带 --tag（预发布缺 --tag 会被 npm 拒绝）与 provenance，不依赖内部 JSON 输出', () => {
     assert.equal(PUBLISH_DIST_TAG, 'latest');
     const args = buildPublishArgs('/tmp/candidate/dsh-quota-board-0.3.0-rc.2.tgz');
     assert.deepEqual(args, [
@@ -73,22 +73,8 @@ test('发布脚本：npm stage publish 参数显式携带 --tag（预发布缺 -
         '--provenance',
         '--tag',
         'latest',
-        '--json',
     ]);
-    assert.deepEqual(buildPublishArgs('/tmp/candidate/x.tgz', 'next').slice(-3), ['--tag', 'next', '--json']);
-});
-
-test('发布脚本：暂存结果解析核对 stageId 与上传完整性，拒绝篡改或残缺输出', () => {
-    const integrity = 'sha512-' + 'A'.repeat(86) + '==';
-    const goodJson = JSON.stringify({ id: 'pkg@0.3.0-rc.2', version: '0.3.0-rc.2', integrity, shasum: 'abc123', stageId: 'stage-uuid-1' });
-    // 外层 npm exec 可能在 JSON 前后打印额外提示行，解析器应只取 JSON 主体。
-    const wrapped = `notice: running stage publish\n${goodJson}\n`;
-    assert.deepEqual(parseStageResult(wrapped, integrity), { stageId: 'stage-uuid-1', integrity, shasum: 'abc123' });
-
-    assert.throws(() => parseStageResult(goodJson, 'sha512-other'), /与审批候选 .* 不一致/);
-    assert.throws(() => parseStageResult(JSON.stringify({ integrity }), integrity), /缺少有效的 stageId/);
-    assert.throws(() => parseStageResult('没有 JSON 输出', integrity), /未找到 JSON 结果/);
-    assert.throws(() => parseStageResult('{broken json}', integrity), /JSON 结果解析失败/);
+    assert.deepEqual(buildPublishArgs('/tmp/candidate/x.tgz', 'next').slice(-2), ['--tag', 'next']);
 });
 
 test('发布脚本：registry 查询严格区分 404 未发布、200 已发布与其它异常状态码', async () => {
@@ -121,6 +107,7 @@ test('发布脚本：候选包哈希、文件名与内部版本任何一项不�
         const { tgz, sha256 } = makeFakeTarball(dir, 'dsh-demo', '1.0.0');
         const ok = verifyPackage(tgz, '1.0.0', sha256, 'dsh-demo');
         assert.ok(ok.integrity.startsWith('sha512-'));
+        assert.equal(ok.shasum, createHash('sha1').update(readFileSync(tgz)).digest('hex'));
 
         assert.throws(() => verifyPackage(tgz, '1.0.0', '0'.repeat(64), 'dsh-demo'), /SHA-256 与审批前记录不符/);
         assert.throws(() => verifyPackage(tgz, '1.0.1', sha256, 'dsh-demo'), /文件名与预期/);

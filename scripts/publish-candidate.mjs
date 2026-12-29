@@ -19,7 +19,11 @@ export const RELEASE_NPM_SPEC = 'npm@11.15.0';
  */
 export const PUBLISH_DIST_TAG = 'latest';
 
-/** 组装暂存命令：指向候选 .tgz 文件、带 provenance、显式 dist-tag，并以 JSON 输出 stageId 供核验与提示。 */
+/**
+ * 组装暂存命令：指向候选 .tgz 文件、带 provenance、显式 dist-tag。
+ * 刻意不加 --json：以 npm 原生日志直接输出暂存结果（含 staged with id），用进程退出码判定成功，
+ * 避免上传已成功却因 npm 内部 JSON 字段格式差异在本地后处理误报失败。
+ */
 export function buildPublishArgs(candidatePath, distTag = PUBLISH_DIST_TAG) {
     return [
         'exec',
@@ -35,34 +39,7 @@ export function buildPublishArgs(candidatePath, distTag = PUBLISH_DIST_TAG) {
         '--provenance',
         '--tag',
         distTag,
-        '--json',
     ];
-}
-
-/** 解析 `npm stage publish --json` 输出（容忍外层 npm exec 前后附加的非 JSON 提示行），并核对上传完整性。 */
-export function parseStageResult(stdout, expectedIntegrity) {
-    const text = String(stdout ?? '');
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start < 0 || end <= start) throw new Error('npm stage publish 输出中未找到 JSON 结果');
-    let parsed;
-    try {
-        parsed = JSON.parse(text.slice(start, end + 1));
-    }
-    catch {
-        throw new Error('npm stage publish 的 JSON 结果解析失败');
-    }
-    if (!parsed || typeof parsed.stageId !== 'string' || parsed.stageId.length === 0) {
-        throw new Error('npm stage publish 结果缺少有效的 stageId');
-    }
-    if (parsed.integrity !== expectedIntegrity) {
-        throw new Error(`暂存包完整性 ${String(parsed.integrity)} 与审批候选 ${expectedIntegrity} 不一致`);
-    }
-    return {
-        stageId: parsed.stageId,
-        integrity: parsed.integrity,
-        shasum: typeof parsed.shasum === 'string' ? parsed.shasum : '',
-    };
 }
 
 /** npm pack 对 scoped 包名会把 `@scope/pkg` 转成 `scope-pkg-<version>.tgz`。 */
@@ -94,7 +71,7 @@ export async function queryRegistryVersion(name, version, fetchImpl = fetch) {
     return result.dist;
 }
 
-/** 校验候选包文件名、SHA-256 与包内清单，返回用于比对 npm integrity 的 SHA-512 摘要。 */
+/** 校验候选包文件名、SHA-256 与包内清单，返回用于核对 npm integrity（SHA-512）与页面 SHASUM（SHA-1）的摘要。 */
 export function verifyPackage(file, version, sha256, expectedName) {
     const path = resolve(file);
     if (!existsSync(path)) {
@@ -108,7 +85,11 @@ export function verifyPackage(file, version, sha256, expectedName) {
     if (digest !== sha256.toLowerCase()) throw new Error('候选包 SHA-256 与审批前记录不符');
     const manifest = JSON.parse(execFileSync('tar', ['-xOf', path, 'package/package.json'], { encoding: 'utf8' }));
     if (manifest.name !== expectedName || manifest.version !== version) throw new Error('候选包内名称或版本不符');
-    return { path, integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}` };
+    return {
+        path,
+        integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
+        shasum: createHash('sha1').update(bytes).digest('hex'),
+    };
 }
 
 async function main() {
@@ -135,13 +116,9 @@ async function main() {
         return;
     }
 
-    let stdout;
     try {
         // --ignore-scripts 与候选包路径参数让内层 npm stage publish 直接上传审批过的 tarball，不运行 prepare。
-        stdout = execFileSync('npm', buildPublishArgs(candidate.path), {
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'inherit'],
-        });
+        execFileSync('npm', buildPublishArgs(candidate.path), { stdio: 'inherit' });
     }
     catch (error) {
         console.error([
@@ -154,17 +131,15 @@ async function main() {
         throw error;
     }
 
-    const staged = parseStageResult(stdout, candidate.integrity);
     console.log([
         '',
-        `已将候选包送入 npm 暂存区：${pkg.name}@${version}（尚未公开上架）`,
-        `  stageId：${staged.stageId}`,
-        `  SHASUM：${staged.shasum}`,
-        `  integrity：${staged.integrity}（与审批候选一致）`,
+        `已将候选包送入 npm 暂存区：${pkg.name}@${version}（尚未公开上架，上方 npm 原生日志中的 staged with id 即暂存编号）`,
+        `  候选 SHASUM (SHA-1，供暂存页直接核对)：${candidate.shasum}`,
+        `  候选 integrity (SHA-512，供上架后核对)：${candidate.integrity}`,
         '',
         '下一步（必须由维护者本人完成，需 2FA）：',
-        '  方式一（网页）：登录 npmjs.com → 右上角头像 → Staged Packages，核对版本、dist-tag 与 SHASUM 后点击 Approve 并完成 2FA；',
-        `  方式二（CLI，在已登录维护者本人账号的终端执行）：npm stage approve ${staged.stageId}`,
+        '  方式一（网页）：登录 npmjs.com → 右上角头像 → Staged Packages，按上方 SHASUM 核对无误后点击 Approve 并完成 2FA；',
+        '  方式二（CLI，在已登录维护者本人账号且 npm >= 11.15.0 的终端执行）：先运行 npm stage list 查看 stageId，再运行 npm stage approve <stageId>',
         '',
         `批准后验证已上架：npm view ${pkg.name}@${version} dist.integrity（应等于上方 integrity）`,
     ].join('\n'));

@@ -85,10 +85,11 @@ tag 只触发 `Release → candidate` job（只有 `contents: read` 权限），
 
 ## 4. GitHub 批准后发生什么（送入 npm 暂存区）
 
-- `publish` job 进入 `npm-publish` 环境，拿到 `id-token: write`。**它只下载审批前的候选 artifact**（放在工作区之外的 `${{ runner.temp }}/release-candidate`），复查 HEAD / `origin/master` / tag 均未漂移，用 `scripts/publish-candidate.mjs` 核对包名、文件名、SHA-256 与包内版本后，以固定版本 npm CLI（`npm@11.15.0`）执行 `npm stage publish <候选包> --provenance --tag latest --json`：**不重新构建、不安装本插件依赖、不运行任何生命周期构建脚本**。
+- `publish` job 进入 `npm-publish` 环境，拿到 `id-token: write`。**它只下载审批前的候选 artifact**（放在工作区之外的 `${{ runner.temp }}/release-candidate`），复查 HEAD / `origin/master` / tag 均未漂移，用 `scripts/publish-candidate.mjs` 核对包名、文件名、SHA-256 与包内版本后，以固定版本 npm CLI（`npm@11.15.0`）执行 `npm stage publish <候选包> --provenance --tag latest`：**不重新构建、不安装本插件依赖、不运行任何生命周期构建脚本**。
   - **为什么显式带 `--tag latest`**：npm CLI 对 `X.Y.Z-rc.N` 预发布版本强制要求显式 `--tag`（缺失直接报错拒绝暂存）；本仓与 DSH 自身一致将 RC 放在 `latest`，保证 README 默认安装命令 `dsh plugin --profile web add dsh-quota-board` 始终装到当前版本。tag 在暂存时就写入暂存包属性且不可改（要换 tag 只能先拒绝该暂存包再重新暂存）。如需将预发布改投 `next`，只需修改 `scripts/publish-candidate.mjs` 中的 `PUBLISH_DIST_TAG` 常量并配测试。
   - **provenance 依然保留**：provenance 声明在上传暂存阶段就已用 Sigstore 签好并附在包元数据里，批准上架后正常显示 Provenance 徽章。
-- `publish` job 还会校验 npm 返回的 `stageId` 与上传 `integrity`（必须与本地候选 SHA-512 一致），并在 job 日志末尾打印清晰的下一步审批指引。若 npm 上已存在同版本（说明此前已批准上架），脚本核对远端 `dist.integrity` 与发布签名是否与候选完全一致：一致则幂等跳过重复暂存，不一致则立即报错终止。
+  - **为什么不加 `--json` 硬解析 `stageId`**：首次 CI 实跑（`0.3.0-rc.3`）发现 `npm stage publish` 已经上传成功并写入 Sigstore 后，返回的 JSON 顶层可能没有脚本预期的 `stageId` 字段，导致「已进暂存区但 job 误报失败」。因此改为由 npm 原生日志直接输出 `(staged with id ...)` 并用进程退出码判定上传成败，不再解析 npm 内部 JSON 字段。
+- 脚本在退出码为 0 后从本地候选字节计算并打印 `SHASUM (SHA-1)`（供你在 npm Staged Packages 页面直接核对）与 `integrity (SHA-512)`（供上架后核对），以及中文审批指引。若 npm 上已存在同版本（说明此前已批准上架），脚本核对远端 `dist.integrity` 与发布签名是否与候选完全一致：一致则幂等跳过重复暂存，不一致则立即报错终止。
 - 随后独立的 `release` job（`github-release` 环境，有 `contents: write`、无 OIDC）用**同一个候选 `.tgz`** 创建（或补齐上传）GitHub Release，附件字节与已暂存的包完全一致。注意此时 npm 版本可能尚在暂存区等你批准（Release 说明里已注明以 npm 侧 2FA 批准为准）。
 
 ## 5. 在 npm 手动选择并批准上架（第二道、也是最终生效的一步）
@@ -96,7 +97,7 @@ tag 只触发 `Release → candidate` job（只有 `contents: read` 权限），
 `publish` job 成功后，版本在 npm **Staged Packages** 中处于待审状态，**全世界用户都还装不到它**（npm registry 对该版本号仍返回 404）。由维护者本人二选一操作：
 
 1. **网页操作（推荐，最省事）**：登录 npmjs.com → 右上角头像 → **Staged Packages**（账号设置里的 Staged Packages 标签页）。在列表里核对包名、`版本`、dist-tag（`latest`）、**SHASUM**，可与 GitHub Actions 的发布摘要与 `publish` job 日志交叉比对（页面也支持查看或下载暂存 tarball 检查）。确认无误点 **Approve** 并按提示完成 **2FA 验证**；不想要该版本则点 **Reject**（同样需 2FA，拒绝后该暂存版本被移除，若以后还想用同版本号可重新暂存，但若已批准上架则永远不能再覆盖）。
-2. **CLI 操作**：在已登录维护者本人账号（有 2FA）的终端执行 `npm stage approve <stageId>`（`stageId` 在 `publish` job 日志里）并按提示输入 OTP。若本地默认 `npm` 低于 `11.15.0`（没有 `stage` 子命令），可直接执行 `npx npm@11.15.0 stage approve <stageId>`，或用上面的网页批准。查看/下载暂存包命令同理：`npx npm@11.15.0 stage list`、`npx npm@11.15.0 stage download <stageId>`。
+2. **CLI 操作**：在已登录维护者本人账号（有 2FA）的终端执行 `npm stage list` 找到暂存 `stageId`，再执行 `npm stage approve <stageId>` 并按提示输入 OTP（`publish` 日志里 npm 原生日志的 `staged with id <id>` 也是这个 id）。若本地默认 `npm` 低于 `11.15.0`（没有 `stage` 子命令），直接执行 `npx npm@11.15.0 stage list` / `npx npm@11.15.0 stage approve <stageId>`，或用上面的网页批准。下载暂存包检查：`npx npm@11.15.0 stage download <stageId>`。
 
 批准完成后验证：
 
@@ -110,6 +111,12 @@ npm view dsh-quota-board dist-tags --json
 - **候选包位置红线**：下载 artifact 的目标目录必须在仓库工作区之外。`actions/checkout` 会先清空工作区，历史上同类发布链曾因把候选包放进工作区、后续 checkout 清掉目录而 ENOENT。
 - **tag 不可改写**：`v*.*.*` ruleset 禁止删除与更新 tag。若推错了代码或版本号：到 Actions **拒绝审批**（未批准则不会暂存任何东西），确认 CI 未在跑后如需清理错误 tag 由维护者人工在网页处理；不要试图原地覆盖已发布 npm 版本，代码问题通过新的签名版本修复。
 - **已暂存未批准时重复跑 job 会冲突**：暂存版本与已发布版本**共用同一版本号唯一索引**。如果一个版本已经 stage 进暂存区但还没在 npm 批准，你又手动 Re-run 了 GitHub Actions 的 `publish` job，第二次 `npm stage publish` 会因版本号已被暂存而失败——**这不是 bug，不要反复重跑**。直接到 Staged Packages 批准已有暂存包即可（批准后若再重跑 `publish` job，会因 registry `integrity` 一致而幂等跳过并自动补齐 GitHub Release）。
+- **「包已进暂存区但 job 报错」的安全收口顺序（`0.3.0-rc.3` 实测先例）**：先看公开 registry 是否 404 与 npm Staged Packages 里是否已有该版本。若**已在暂存区但 job 因脚本后处理误报错**，正确顺序是：
+  1. 本地修好脚本只 `commit` **先不 push 到 `master`**（因为重跑 `publish` 前的防漂移检查要求 `origin/master` 仍等于原 tag 的提交）；
+  2. 维护者去 npm Staged Packages 核对 SHASUM 后 2FA **Approve 上架**；
+  3. 在 GitHub Actions 对原 run 点 **Re-run failed jobs**（或 API `POST .../actions/runs/<id>/rerun-failed-jobs`）：`publish` 重跑走「npm 已有同 integrity 版本」幂等分支直接成功，随后 `release` 自动补齐 GitHub Release，整条 run 变绿；
+  4. 确认 run 全绿后，再把本地修好的脚本提交 `git push origin master`。
+  同理若 **candidate 阶段失败**（如 `0.3.0-rc.2` 因测试清理 `ENOTEMPTY` 抖动失败，未进入暂存也未发 npm），tag 因防改写 ruleset 不可移动，应修好代码后升下一个版本号（如 `0.3.0-rc.3`）重新走流程，npm 上跳过未使用的 `rc` 号属正常情况。
 - **npm 侧 Trusted Publisher 未配好导致 `publish` 失败**：npm 上不会产生该版本也不会占用暂存位。**先不要动 tag**，去 npm 包设置里按第 1 节配好 Trusted Publisher（保持 Allowed actions 全不勾）；若此期间 `origin/master` 仍停在该 tag 对应的提交未前进，可直接在 GitHub Actions 里 **Re-run failed jobs** 重跑 `publish`（复用原候选 artifact）；若 `master` 已有新提交，防漂移检查会拦住重跑，此时升一个新版本号重走流程。
 - 发布只交付 npm 包与 GitHub Release，**不会自动安装到任何 DSH profile，也不会重启宿主进程**。
 - 发布后人工核对：`npm view dsh-quota-board@<版本> dist.integrity` 与 npm 页面 provenance 徽章、`npm audit signatures`、GitHub Release 附件 SHA-256、tag 与 commit 的 `Verified` 状态。
