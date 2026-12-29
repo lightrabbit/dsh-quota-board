@@ -9,7 +9,8 @@
  */
 
 export const QUOTA_SETTINGS_NAMESPACE = 'quota-board';
-export const QUOTA_SETTINGS_ITEM_ID = 'quota-board';
+/** 包级配置槽 `plugins.bundle.config` 的 key：bundle 的包名。 */
+export const QUOTA_SETTINGS_BUNDLE_KEY = 'dsh-quota-board';
 export const QUOTA_SETTINGS_ROW_KEY = 'dsh-quota-board#quota-board';
 
 export type FieldWrite = { kind: 'set'; value: unknown } | { kind: 'clear' };

@@ -165,7 +165,8 @@ export function apply(ctx: Context): void {
         locale: LOCALE_NAMESPACE,
     }, ToolView));
 
-    // 官方插件设置槽（plugins.item 顶部「额度面板」卡片 + plugins.row.config 行详情配置区）：
+    // 官方插件设置槽（plugins.bundle.config 包详情设置区 + plugins.row.config 行详情配置区）：
+    // 不注册 plugins.item，避免本插件以「内置插件」身份出现在插件页（该槽留给官方内置设置页）。
     // 通过 Cordis 服务注入按需获取 `configForms` 后动态加载表单模块；没有 `ctx.inject` 的精简 mock 上下文跳过。
     const cordisHost = ctx as unknown as {
         inject?: (deps: readonly string[], callback: (inner: unknown) => void) => unknown;
@@ -178,9 +179,7 @@ export function apply(ctx: Context): void {
                 void import('./QuotaSettings.js')
                     .then(({ registerQuotaSettings }) => {
                         if (disposed) return;
-                        const settingsLabel = (): string =>
-                            createTranslator(pickLocale(client.locale.getSnapshot().active))('settings.title');
-                        registerQuotaSettings(inner as unknown as QuotaSettingsHost, LOCALE_NAMESPACE, settingsLabel, githubLinkPref);
+                        registerQuotaSettings(inner as unknown as QuotaSettingsHost, LOCALE_NAMESPACE, githubLinkPref);
                     })
                     .catch(() => undefined);
                 return () => { disposed = true; };

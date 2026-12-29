@@ -10,7 +10,7 @@ import { DEFAULT_POLL_INTERVAL_SEC } from '../dist/core/throttle.js';
 import { resolveConfig } from '../dist/config.js';
 import {
     NUMBER_FIELD_LIMITS,
-    QUOTA_SETTINGS_ITEM_ID,
+    QUOTA_SETTINGS_BUNDLE_KEY,
     QUOTA_SETTINGS_NAMESPACE,
     QUOTA_SETTINGS_ROW_KEY,
     createQuotaFieldSpecs,
@@ -68,7 +68,7 @@ test('supplier-friendly defaults: schema/resolve defaults are 900s poll, 60s thr
     });
     assert.deepEqual(NUMBER_FIELD_LIMITS.map(l => l.defaultSec), [900, 60, 60]);
     assert.equal(QUOTA_SETTINGS_NAMESPACE, 'quota-board');
-    assert.equal(QUOTA_SETTINGS_ITEM_ID, 'quota-board');
+    assert.equal(QUOTA_SETTINGS_BUNDLE_KEY, 'dsh-quota-board');
     assert.equal(QUOTA_SETTINGS_ROW_KEY, 'dsh-quota-board#quota-board');
 });
 
@@ -114,10 +114,19 @@ test('client bundle declares primitives external require and both settings slots
     );
     assert.ok(pkg.dsh.client.external.includes('@deepseek-ai/dsh-client-ui-primitives/client'), 'manifest declares dsh.client.external');
     assert.equal(pkg.devDependencies['@deepseek-ai/dsh-client-ui-primitives'], '0.3.0-rc.4');
-    assert.ok(client.includes('plugins.item'), 'registers plugins.item settings card slot');
+    assert.ok(client.includes('plugins.bundle.config'), 'registers plugins.bundle.config bundle settings slot');
     assert.ok(client.includes('plugins.row.config'), 'registers plugins.row.config row settings slot');
+    assert.equal(client.includes('plugins.item'), false, 'must not register plugins.item: that slot belongs to official built-in settings pages');
+    assert.ok(client.includes('dsh-quota-board'), 'bundle config key matches package name');
     assert.ok(client.includes('dsh-quota-board#quota-board'), 'row config key matches bundle#rowId');
     assert.ok(client.includes('settings.pollIntervalSec.label'), 'ships settings labels');
+
+    const settingsJs = readFileSync(new URL('../dist-test/client/QuotaSettings.js', import.meta.url), 'utf8');
+    assert.match(settingsJs, /name: 'plugins\.bundle\.config'/, 'bundle config registers on the package own page slot');
+    assert.match(settingsJs, /key: QUOTA_SETTINGS_BUNDLE_KEY/, 'bundle config is keyed by the package name');
+    assert.match(settingsJs, /name: 'plugins\.row\.config'/, 'row config registers on the row detail slot');
+    assert.match(settingsJs, /key: QUOTA_SETTINGS_ROW_KEY/, 'row config is keyed by bundle#rowId');
+    assert.equal(settingsJs.includes('plugins.item'), false, 'settings module never touches the official built-in item slot');
 });
 
 test('settings locale strings resolve ranges and defaults in zh and en', () => {

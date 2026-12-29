@@ -105,7 +105,7 @@ test('client entry: applies cleanly without window and wires localStorage-backed
     assert.match(mainJs, /createShowGithubLinkPreference\(storage\)/, 'shared preference store created from browser storage');
     assert.match(mainJs, /useSyncExternalStore\(githubLinkPref\.subscribe, githubLinkPref\.getSnapshot, githubLinkPref\.getSnapshot\)/, 'Section subscribes to shared preference');
     assert.match(mainJs, /showGithubLink: showGithubLink/, 'Section passes live showGithubLink into QuotaPanel');
-    assert.match(mainJs, /registerQuotaSettings\(inner, LOCALE_NAMESPACE, settingsLabel, githubLinkPref\)/, 'same preference instance is passed to settings card');
+    assert.match(mainJs, /registerQuotaSettings\(inner, LOCALE_NAMESPACE, githubLinkPref\)/, 'same preference instance is passed to settings form');
     assert.match(mainJs, /window\.addEventListener\(['"]storage['"], onStorage\)/, 'cross-tab storage listener attached');
     assert.match(mainJs, /window\.removeEventListener\(['"]storage['"], onStorage\)/, 'cross-tab storage listener removed on dispose');
 });

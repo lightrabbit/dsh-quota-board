@@ -10,7 +10,7 @@
 export const en: Record<string, string> = {
     'section.title': 'Quota panel',
     'section.githubLink': 'View dsh-quota-board on GitHub',
-    'section.githubHideHint': 'You can turn this icon off in Plugins → Quota panel settings',
+    'section.githubHideHint': 'You can turn this icon off in the Quota panel plugin settings',
     'panel.loading': 'Loading quota…',
     'panel.error': 'Could not load quota: {message}',
     'panel.refresh': 'Refresh',
@@ -132,7 +132,7 @@ export const en: Record<string, string> = {
 export const zh: Record<string, string> = {
     'section.title': '额度面板',
     'section.githubLink': '在 GitHub 查看 dsh-quota-board',
-    'section.githubHideHint': '可在「插件 → 额度面板」设置中关闭此图标',
+    'section.githubHideHint': '可在「插件」页的额度面板设置中关闭此图标',
     'panel.loading': '正在读取额度…',
     'panel.error': '读取额度失败：{message}',
     'panel.refresh': '刷新',

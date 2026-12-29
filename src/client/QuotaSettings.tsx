@@ -1,6 +1,10 @@
 /**
- * 额度面板的官方插件设置表单：挂在插件管理器的 `plugins.item`（插件页顶部设置卡片）
- * 与 `plugins.row.config`（行详情配置区）两个官方设置槽上。
+ * 额度面板的官方插件设置表单：挂在插件管理器的 `plugins.bundle.config`
+ * （`dsh-quota-board` 包自身详情页的「设置」区）与 `plugins.row.config`
+ * （`quota-board` 行详情配置区）两个官方设置槽上。
+ *
+ * 不占用 `plugins.item`：该槽留给 DSH 官方内置插件设置页，本插件只是普通 bundle，
+ * 挂在里面会出现在「内置插件」分组，造成误导。
  *
  * 使用 `@deepseek-ai/dsh-client-ui-primitives/client` 的官方 `SettingsForm` / `SettingsFormModel`：
  * - 编辑先在本地暂存（draft），点「保存」一次性走 revision-fenced `settings.mutate` 写入；
@@ -28,7 +32,7 @@ import type {
 import type { ShowGithubLinkPreference } from './panel-prefs.js';
 import {
     NUMBER_FIELD_LIMITS,
-    QUOTA_SETTINGS_ITEM_ID,
+    QUOTA_SETTINGS_BUNDLE_KEY,
     QUOTA_SETTINGS_NAMESPACE,
     QUOTA_SETTINGS_ROW_KEY,
     createQuotaFieldSpecs,
@@ -165,7 +169,7 @@ function GithubLinkPreferenceSwitch(props: {
     );
 }
 
-/** 行详情 `plugins.row.config` 摘要位的一句话说明（`view: 'summary'`）。 */
+/** 包详情 `plugins.bundle.config` 与行详情 `plugins.row.config` 摘要位的一句话说明（`view: 'summary'`）。 */
 export function QuotaSettingsPage(props: QuotaSettingsPageProps): ReactNode {
     const state = props.useQuotaSettings(snapshot => snapshot);
     const { t, edit, resetField, toggle } = props;
@@ -261,15 +265,15 @@ export interface QuotaSettingsHost {
 
 /**
  * 注册双入口设置表单：
- * 1. `plugins.item`（id `quota-board`）：左侧「插件」页顶部基础卡片「额度面板」→ 点开即设置表单；
- * 2. `plugins.row.config`（key `dsh-quota-board#quota-board`）：`dsh-quota-board` 包 → `quota-board` 行详情页配置区。
+ * 1. `plugins.bundle.config`（key `dsh-quota-board`）：`dsh-quota-board` 包自身详情页
+ *    的「设置」区（DSH 0.3.x 该页直接内联展示，0.4.x 在「设置」标签页内）；
+ * 2. `plugins.row.config`（key `dsh-quota-board#quota-board`）：`quota-board` 行详情页配置区。
  * 两者共享同一个 `SettingsFormModel` 暂存实例；`SettingsForm` 在离开页面时自动 `discard` 未保存草稿。
  * 另在表单上方挂载独立的标题 GitHub 图标显隐开关（由 `showGithubLinkPref` 驱动，本地立即生效）。
  */
 export function registerQuotaSettings(
     host: QuotaSettingsHost,
     localeNamespace: string,
-    labelText: () => string,
     showGithubLinkPref?: ShowGithubLinkPreference,
 ): void {
     const controller = new QuotaSettingsController(host.configForms.get(QUOTA_SETTINGS_NAMESPACE), showGithubLinkPref);
@@ -277,16 +281,14 @@ export function registerQuotaSettings(
 
     host.effect(
         () => host.configForms.whileServed([QUOTA_SETTINGS_NAMESPACE], () =>
-            host.slots.inject('plugins.item', () =>
+            host.slots.inject('plugins.bundle.config', () =>
                 host.slots.register({
-                    name: 'plugins.item',
-                    id: QUOTA_SETTINGS_ITEM_ID,
-                    order: 25,
-                    label: labelText,
+                    name: 'plugins.bundle.config',
+                    key: QUOTA_SETTINGS_BUNDLE_KEY,
                     locale: localeNamespace,
                     inject: () => controller.inject(),
                 }, QuotaSettingsPage as (props: never) => ReactNode))),
-        'quota-board: plugins.item settings card',
+        'quota-board: plugins.bundle.config settings form',
     );
 
     host.effect(

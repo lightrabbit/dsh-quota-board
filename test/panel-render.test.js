@@ -737,13 +737,13 @@ test('title GitHub link: text-sized svg points at the plugin repository with saf
 test('github link custom tooltip content: label line plus settings-hide guidance line, escapes HTML and omits empty hint', () => {
     const label = '在 GitHub 查看 dsh-quota-board';
     const hint = createTranslator('zh')('section.githubHideHint');
-    assert.equal(hint, '可在「插件 → 额度面板」设置中关闭此图标');
-    assert.equal(createTranslator('en')('section.githubHideHint'), 'You can turn this icon off in Plugins → Quota panel settings');
+    assert.equal(hint, '可在「插件」页的额度面板设置中关闭此图标');
+    assert.equal(createTranslator('en')('section.githubHideHint'), 'You can turn this icon off in the Quota panel plugin settings');
 
     const html = render(createElement(GithubLinkTooltipContent, { label, hint }));
     assert.match(html, /^<div class="quota-board__github-tooltip-content">/);
     assert.match(html, /<div class="quota-board__github-tooltip-label">在 GitHub 查看 dsh-quota-board<\/div>/);
-    assert.match(html, /<div class="quota-board__github-tooltip-hint">可在「插件 → 额度面板」设置中关闭此图标<\/div>/);
+    assert.match(html, /<div class="quota-board__github-tooltip-hint">可在「插件」页的额度面板设置中关闭此图标<\/div>/);
     assert.ok(html.indexOf('quota-board__github-tooltip-label') < html.indexOf('quota-board__github-tooltip-hint'), 'label line precedes guidance hint line');
     assert.equal(html.includes('title='), false);
     assert.equal(html.includes('style='), false);

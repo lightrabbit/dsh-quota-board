@@ -1314,9 +1314,23 @@ const cases = [
     {
         desc: 'GitHub 图标偏好：main 不把共享偏好实例传给设置卡片（两边失联）',
         file: 'dist-test/client/main.js',
-        from: 'registerQuotaSettings(inner, LOCALE_NAMESPACE, settingsLabel, githubLinkPref);',
-        to: 'registerQuotaSettings(inner, LOCALE_NAMESPACE, settingsLabel);',
+        from: 'registerQuotaSettings(inner, LOCALE_NAMESPACE, githubLinkPref);',
+        to: 'registerQuotaSettings(inner, LOCALE_NAMESPACE);',
         tests: 'test/client-entry.test.js',
+    },
+    {
+        desc: '设置槽：包详情配置挂回 plugins.item（额度面板重新混进内置插件分组）',
+        file: 'dist-test/client/QuotaSettings.js',
+        from: 'name: \'plugins.bundle.config\',',
+        to: 'name: \'plugins.item\',',
+        tests: 'test/settings-form.test.js',
+    },
+    {
+        desc: '设置槽：包详情配置 key 写成行 key（包详情页找不到自己的配置）',
+        file: 'dist-test/client/QuotaSettings.js',
+        from: 'key: QUOTA_SETTINGS_BUNDLE_KEY,',
+        to: 'key: QUOTA_SETTINGS_ROW_KEY,',
+        tests: 'test/settings-form.test.js',
     },
     {
         desc: 'GitHub 图标偏好：设置 Switch 的 checked 写死 true（开关拨不动）',
