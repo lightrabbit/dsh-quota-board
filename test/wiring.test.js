@@ -255,7 +255,7 @@ test('qwenwork: the service passes the site id the route stands for', async () =
     }
     finally {
         await rm(home, { recursive: true, force: true });
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -281,7 +281,7 @@ test('K2 qwenwork: a STRUCTURAL no-credential error clears the pool', async () =
     }
     finally {
         await rm(home, { recursive: true, force: true });
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -325,7 +325,7 @@ test('K2 qwenwork: a TRANSIENT failure keeps the previous pool and its original 
     }
     finally {
         await rm(home, { recursive: true, force: true });
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -345,7 +345,7 @@ test('qwenwork: a missing connector is an error row, never an invented balance',
         assert.ok(row.error.length > 0);
     }
     finally {
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -389,7 +389,7 @@ test('v0.2.2: the qwenwork row carries multipliers from the Host LLM registry', 
     }
     finally {
         await rm(home, { recursive: true, force: true });
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -421,7 +421,7 @@ test('v0.2.2: a registry failure costs nothing — the quota row still succeeds'
     }
     finally {
         await rm(home, { recursive: true, force: true });
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -489,6 +489,6 @@ test('release-prep P3-3: a codex probe that fails after a success keeps BOTH its
         service.dispose();
     }
     finally {
-        await rm(snapshotDir, { recursive: true, force: true });
+        await rm(snapshotDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });

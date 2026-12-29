@@ -69,6 +69,17 @@ function hostContext(routes, table) {
     return { get: name => services[name] };
 }
 
+/**
+ * 停机并清理临时快照目录：dispose() 只停调度、不等待已入队的串行落盘（fsync + rename）完成；
+ * 先让一个宏任务周期内所有已解析探测的回调完成入队，再排空 persistQueue，避免 rm 与写入并发导致 ENOTEMPTY。
+ */
+async function cleanupService(service, dir) {
+    service.dispose();
+    await new Promise(resolve => setImmediate(resolve));
+    await service.persistQueue;
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+}
+
 async function withTempService(routes, table, options, run) {
     const dir = await mkdtemp(join(tmpdir(), 'quota-board-live-'));
     const service = new QuotaService(hostContext(routes, table), {
@@ -80,8 +91,7 @@ async function withTempService(routes, table, options, run) {
         await run(service, dir);
     }
     finally {
-        service.dispose();
-        await rm(dir, { recursive: true, force: true });
+        await cleanupService(service, dir);
     }
 }
 
@@ -309,8 +319,7 @@ test('unregister while hydration is pending invalidates the stale loaded snapsho
         assert.deepEqual(service.overview().providers, [], '卸载发生后完成的 hydrate 不得复活旧行');
     }
     finally {
-        service.dispose();
-        await rm(dir, { recursive: true, force: true });
+        await cleanupService(service, dir);
     }
 });
 
@@ -346,7 +355,6 @@ test('register while hydration is pending preserves the persisted board for the 
         );
     }
     finally {
-        service.dispose();
-        await rm(dir, { recursive: true, force: true });
+        await cleanupService(service, dir);
     }
 });

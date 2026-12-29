@@ -63,7 +63,7 @@ async function withTempDir(run) {
         await run(dir);
     }
     finally {
-        await rm(dir, { recursive: true, force: true });
+        await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 }
 
@@ -622,6 +622,6 @@ test('QwenWork degraded through the service: a real percent, never an invented r
         service.dispose();
     }
     finally {
-        await rm(dir, { recursive: true, force: true });
+        await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });

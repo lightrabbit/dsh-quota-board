@@ -282,7 +282,10 @@ test('host watchdog: a never-settling adapter ignores signal, times out with err
     }
     finally {
         service.dispose();
-        await rm(dir, { recursive: true, force: true });
+        // 先排空串行落盘队列再删临时目录，避免并发写入触发 ENOTEMPTY。
+        await new Promise(resolve => setImmediate(resolve));
+        await service.persistQueue;
+        await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
 
@@ -331,6 +334,9 @@ test('host watchdog: late rejection after timeout is consumed (no unhandled reje
     finally {
         process.off('unhandledRejection', onUnhandled);
         service.dispose();
-        await rm(dir, { recursive: true, force: true });
+        // 先排空串行落盘队列再删临时目录，避免并发写入触发 ENOTEMPTY。
+        await new Promise(resolve => setImmediate(resolve));
+        await service.persistQueue;
+        await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
     }
 });
