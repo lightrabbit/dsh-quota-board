@@ -43,6 +43,7 @@ test('client bundle: quota paths are document-relative with no leading slash', (
 
 test('client bundle: the board registers into the Session panel section slot, not the overlay', () => {
     assert.match(client, /conversation\.session\.panel\.section/);
+    assert.match(client, /tool\.call\.toolview/, 'the dedicated query_model_quota tool view is registered');
     assert.equal(client.includes('shell.overlay'), false, 'the old frame-wide overlay seat is gone');
     assert.equal(client.includes('quota-board__fab'), false, 'the floating trigger is gone');
 });
@@ -64,6 +65,8 @@ test('client chrome uses only theme tokens; the only literal colors are provider
     const colors = readFileSync(new URL('../src/client/provider-colors.ts', import.meta.url), 'utf8');
     assert.match(colors, /'#10a37f'/);
     assert.match(client, /#10a37f/, 'the identity colors reach the shipped bundle');
+    const toolCss = readFileSync(new URL('../src/client/quota-tool-styles.ts', import.meta.url), 'utf8');
+    assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(toolCss), false, 'the tool card stylesheet must not hardcode a color');
 });
 
 test('locale resources: the JSON files carry exactly the Plugin Manager meta block', () => {
@@ -104,6 +107,7 @@ test('manifest: client half declares its slot/locale packages, bundle declares i
     assert.equal(pkg.dsh.client.immediately, true);
     assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale'));
     assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-renderer'));
+    assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-tool'), 'tool card slot owner package is declared');
     assert.equal(pkg.exports['./client'], './dist/client.js');
     assert.equal(pkg.exports['./contract'].types, './dist/contract/index.d.ts');
 });

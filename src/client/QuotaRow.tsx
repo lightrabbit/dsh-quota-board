@@ -128,7 +128,8 @@ export function formatAmount(window: QuotaWindow, t: Translator): string {
     return `${symbol}${formatNumber(value)}${suffix}`;
 }
 
-function formatNumber(value: number): string {
+/** 面板与工具卡共用的数字格式（千分位、最多两位小数、去掉末尾零）。 */
+export function formatNumber(value: number): string {
     if (!Number.isFinite(value)) return '—';
     const [whole = '0', fraction = ''] = value.toFixed(2).split('.');
     const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');

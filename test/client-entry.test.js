@@ -9,7 +9,16 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { apply, SECTION_ID, SECTION_ORDER, SECTION_SLOT } from '../dist-test/client/main.js';
+import {
+    apply,
+    LOCALE_NAMESPACE,
+    SECTION_ID,
+    SECTION_ORDER,
+    SECTION_SLOT,
+    TOOL_VIEW_KEY,
+    TOOL_VIEW_SLOT,
+} from '../dist-test/client/main.js';
+import { createTranslator } from '../dist-test/client/messages.js';
 
 /** 合成的 Cordis client 上下文：locale + slots，正是 Client 半所消费的内容。 */
 function clientContext(initialLocale = 'en') {
@@ -65,10 +74,11 @@ test('client entry: the board is read as soon as the client half loads', async (
         const { ctx, registrations, disposers } = clientContext();
         apply(ctx);
         await new Promise(resolve => setImmediate(resolve));
-        assert.equal(registrations.length, 1, 'the quota section is mounted once');
-        assert.equal(registrations[0].options.name, SECTION_SLOT);
-        assert.equal(registrations[0].options.id, SECTION_ID);
-        assert.equal(registrations[0].options.order, SECTION_ORDER);
+        assert.equal(registrations.length, 2, 'the quota section and the tool view each mount once');
+        const section = registrations.find(entry => entry.options.name === SECTION_SLOT);
+        assert.ok(section !== undefined, 'the quota section registration exists');
+        assert.equal(section.options.id, SECTION_ID);
+        assert.equal(section.options.order, SECTION_ORDER);
         assert.notEqual(SECTION_SLOT, 'shell.overlay', 'the old frame-wide overlay seat is gone');
         // 整条页面加载路径：无点击、无浮层、无刷新 POST。
         assert.deepEqual(calls, ['api/dsh-quota-board/overview'], 'one overview read on load');
@@ -83,7 +93,8 @@ test('client entry: applies cleanly without window and wires localStorage-backed
     const { ctx, disposers, registrations } = clientContext();
     apply(ctx);
     try {
-        assert.equal(typeof registrations[0].component, 'function');
+        const section = registrations.find(entry => entry.options.name === SECTION_SLOT);
+        assert.equal(typeof section?.component, 'function');
         assert.equal(typeof window, 'undefined', 'Node test has no window so storage sync listener safely no-ops');
     }
     finally {
@@ -103,7 +114,8 @@ test('client entry: the section label follows the active locale', () => {
     const { ctx, registrations, disposers, setLocale } = clientContext('en');
     try {
         apply(ctx);
-        const label = registrations[0].options.label;
+        const section = registrations.find(entry => entry.options.name === SECTION_SLOT);
+        const label = section.options.label;
         assert.equal(typeof label, 'function', 'the label is a function so the panel re-resolves it on locale change');
         assert.equal(label(), 'Quota panel');
         setLocale('zh-CN');
@@ -142,7 +154,8 @@ test('client entry: the registered component renders a Session panel section, no
         const { ctx, registrations, disposers } = clientContext();
         apply(ctx);
         await new Promise(resolve => setImmediate(resolve));
-        const Section = registrations[0].component;
+        const section = registrations.find(entry => entry.options.name === SECTION_SLOT);
+        const Section = section.component;
         const html = renderToStaticMarkup(createElement(Section));
         assert.match(html, /class="quota-board__section"/, 'the section body renders');
         assert.match(html, /data-session-panel-row/, 'rows use the Session panel row marks');
@@ -154,5 +167,43 @@ test('client entry: the registered component renders a Session panel section, no
     }
     finally {
         globalThis.fetch = originalFetch;
+    }
+});
+
+test('client entry: query_model_quota is registered as a keyed tool view with the shared locale namespace', () => {
+    const { ctx, disposers, registrations } = clientContext();
+    apply(ctx);
+    try {
+        const toolView = registrations.find(entry => entry.options.name === TOOL_VIEW_SLOT);
+        assert.ok(toolView !== undefined, 'tool.call.toolview registration exists');
+        assert.equal(toolView.options.key, TOOL_VIEW_KEY);
+        assert.equal(toolView.options.locale, LOCALE_NAMESPACE);
+        assert.equal(typeof toolView.component, 'function');
+    }
+    finally {
+        for (const dispose of disposers) dispose();
+    }
+});
+
+test('client entry: the tool view wrapper injects the active locale and renders the card', () => {
+    const { ctx, disposers, registrations, setLocale } = clientContext('zh-CN');
+    apply(ctx);
+    try {
+        const toolView = registrations.find(entry => entry.options.name === TOOL_VIEW_SLOT);
+        const props = {
+            phase: 'preparing',
+            block: { phase: 'preparing' },
+            useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+            t: createTranslator('zh'),
+        };
+        const zhHtml = renderToStaticMarkup(createElement(toolView.component, props));
+        assert.match(zhHtml, /查询模型额度/);
+        assert.match(zhHtml, /data-tool="query_model_quota"/);
+        setLocale('en-US');
+        const enHtml = renderToStaticMarkup(createElement(toolView.component, { ...props, t: createTranslator('en') }));
+        assert.match(enHtml, /Query model quota/);
+    }
+    finally {
+        for (const dispose of disposers) dispose();
     }
 });

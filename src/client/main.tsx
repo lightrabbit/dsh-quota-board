@@ -16,6 +16,8 @@ import { useSyncExternalStore } from 'react';
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-locale/client';
 import { QuotaPanel } from './QuotaPanel.js';
+import { QuotaToolRow } from './QuotaToolRow.js';
+import type { QuotaToolRowProps } from './QuotaToolRow.js';
 import { createTranslator, en, pickLocale, zh } from './messages.js';
 import type { ClientStorage } from './panel-prefs.js';
 import { createQuotaStore } from './store.js';
@@ -37,6 +39,10 @@ export const SECTION_ORDER = 50;
 export const SECTION_SLOT = 'conversation.session.panel.section';
 /** 本插件文案的 locale 命名空间。 */
 export const LOCALE_NAMESPACE = 'quotaBoard';
+/** 工具调用卡片槽位：按 wire 工具名匹配（`keyed`，session 作用域）。 */
+export const TOOL_VIEW_SLOT = 'tool.call.toolview';
+/** 本插件唯一 agent 工具的 wire 名，也是工具卡槽位的 key。 */
+export const TOOL_VIEW_KEY = 'query_model_quota';
 
 /** 本半部分消费的 locale 接口面。 */
 interface LocaleFace {
@@ -49,8 +55,15 @@ interface LocaleFace {
 interface SlotsFace {
     inject(name: string, callback: () => void | (() => void)): void;
     register(
-        options: { name: string; id: string; order?: number; label?: string | (() => string) },
-        component: () => React.ReactElement,
+        options: {
+            name: string;
+            id?: string;
+            key?: string;
+            order?: number;
+            label?: string | (() => string);
+            locale?: string;
+        },
+        component: (props: never) => React.ReactElement,
     ): () => void;
 }
 
@@ -139,6 +152,18 @@ export function apply(ctx: Context): void {
         order: SECTION_ORDER,
         label,
     }, Section));
+
+    // `query_model_quota` 的专用工具卡：keyed 槽位按 wire 工具名匹配，
+    // 通过 `locale` 声明拿到随 locale revision 刷新的 `t` 座位；
+    // 注册包装器在每次渲染时读取当前激活 locale，供卡片格式化本地时间。
+    const ToolView = (props: QuotaToolRowProps) => (
+        <QuotaToolRow {...props} locale={client.locale.getSnapshot().active} />
+    );
+    client.slots.inject(TOOL_VIEW_SLOT, () => client.slots.register({
+        name: TOOL_VIEW_SLOT,
+        key: TOOL_VIEW_KEY,
+        locale: LOCALE_NAMESPACE,
+    }, ToolView));
 
     // 官方插件设置槽（plugins.item 顶部「额度面板」卡片 + plugins.row.config 行详情配置区）：
     // 通过 Cordis 服务注入按需获取 `configForms` 后动态加载表单模块；没有 `ctx.inject` 的精简 mock 上下文跳过。

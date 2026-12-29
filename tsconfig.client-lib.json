@@ -17,6 +17,9 @@
     "src/client/panel-prefs.ts",
     "src/client/QuotaRow.tsx",
     "src/client/QuotaPanel.tsx",
+    "src/client/QuotaToolRow.tsx",
+    "src/client/quota-tool-view.ts",
+    "src/client/quota-tool-styles.ts",
     "src/client/settings-spec.ts",
     "src/client/main.tsx"
   ]

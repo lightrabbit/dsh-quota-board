@@ -11,6 +11,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools';
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import { buildToolValue, MAX_TOOL_PRICING, MAX_TOOL_PROVIDERS, MAX_TOOL_WINDOWS, renderToolText } from '../core/format.js';
 import type { ToolValue } from '../core/format.js';
+import { projectToolCardMeta } from '../core/tool-card.js';
 import type { QuotaService } from './quota-service.js';
 
 const WINDOW_SCHEMA = {
@@ -162,12 +163,19 @@ export function buildQuotaTool(service: QuotaService): ToolDefinition {
                         additionalProperties: false,
                     },
                     notes: { type: 'array', required: true, items: { type: 'string' } },
+                    requestedProvider: { type: 'string' },
+                    hiddenProviders: { type: 'number' },
+                    pricingOmitted: { type: 'boolean' },
                 },
                 additionalProperties: false,
             },
             // 声明的 JSON schema 把 `status`/`kind` 加宽为 `string`；实际取值由
             // `buildToolValue` 产出，精确契约由它掌握。
             render: (_args, value) => [{ type: 'text', text: renderToolText(value as unknown as ToolValue) }],
+            // Web 工具卡的结构化视图；模型文本仍由上面的 render 单独决定。
+            // 投影永不返回 undefined：超限/形状异常时返回 `{ v, omitted: true }`
+            // 让客户端回退原始文本（宿主管线会拒绝 undefined 的 JSON 快照）。
+            presentationMeta: (_args, value) => projectToolCardMeta(value as unknown as ToolValue),
         },
         async execute(args) {
             let snapshot = service.overview();

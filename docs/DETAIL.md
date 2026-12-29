@@ -103,6 +103,16 @@ dsh-qwenwork-connect wireSite()
 
 范围：`pricing`（每百万 token 单价）与 `rateMultipliers`（套餐积分倍率）是两个字段、两块 UI，绝不互串。
 
+## 4f. `query_model_quota` 的 Web 工具卡（`presentationMeta`）
+
+- **宿主投影**：`buildQuotaTool` 的 `output.presentationMeta` 调用 `projectToolCardMeta(value)`（`src/core/tool-card.ts`），把同一次工具值投影成版本化 meta（`v: 1`，契约与上限在 `src/core/tool-card-meta.ts`）。工具名、参数 schema 与 `renderToolText` 文本均不变，模型看到的仍是原文本。
+- **结构化事实**：`ToolValue` 额外带 `requestedProvider` / `hiddenProviders` / `pricingOmitted`（仅在相应情况下出现），供卡片按当前 locale 生成提示，不解析中文 note；`renderToolText` 不读取它们。
+- **上限与脱敏**：meta 最多 12 个供应商、每供应商 8 窗口 / 10 行价格 / 4 徽标 / 8 条告警 / 20 行倍率；每处截断都记录 `{ shown, total }`；所有字符串再过 `redactCredentialText` / `sanitizeError`；整份 JSON 超过 32 KiB 时返回 `{ v: 1, omitted: true }`（不能返回 `undefined`，宿主 JSON 快照会拒绝），客户端据此回退原始文本。
+- **客户端注册**：`src/client/main.tsx` 用 `ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: 'query_model_quota', locale: 'quotaBoard' }, ToolView))` 注册 keyed 槽位；`package.json` 的 `dsh.client.inject` 追加 `@deepseek-ai/dsh-client-ui-tool`。`ToolView` 每次渲染读取当前 locale，供卡片格式化本地时间。
+- **卡片渲染**（`src/client/QuotaToolRow.tsx`、`quota-tool-view.ts`、`quota-tool-styles.ts`）：折叠行为自绘图标 +「查询模型额度」标题 + 参数/结果摘要；展开后按 meta 渲染供应商块（状态、套餐、凭据、徽标及表格 tooltip、错误/警告）、窗口行（已用百分比、进度条与配速线、剩余、配速预算、重置时间/倒计时、起点估算、窗口已用尽）、价格表与倍率表、截断/隐藏/价格省略提示与右下「查看」。样式只用宿主 `--dsw-alias-*` / `--dsw-radius-*` 令牌，不新增 DSH Client 运行时依赖。
+- **回退**：`buildQuotaToolModel` 统一收窄 `preparing / start / result` 三阶段；无 meta、meta 校验失败/被省略、`isError`、`interrupted`（显示「已停止」）、`block.call === null`（调用参数已滚出加载窗口）均回退原始「输入 / 输出」文本区；错误摘要取输出首行。历史会话无 meta 同样回退。
+- **测试**：`test/tool-card.test.js`（投影、上限、脱敏、省略、解析、模型文本不变）与 `test/tool-card-render.test.js`（视图模型、各阶段渲染、回退、中英词条）；`test/client-entry.test.js` 锁定 keyed 注册与 locale 注入。
+
 ## 5. 凭据卫生（三层）
 
 1. 凭据只经 `ctx.credentials` 解析，**只有 kind 进快照**（`credentialKind`），值只进 probe 请求头。

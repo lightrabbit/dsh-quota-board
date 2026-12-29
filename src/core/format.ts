@@ -121,6 +121,17 @@ export interface ToolValue {
     providers: ToolProvider[];
     providersTruncated?: { shown: number; total: number };
     notes: string[];
+    /**
+     * 调用方显式点名的供应商（已去除首尾空白）。
+     *
+     * 仅作为结构化事实供 Web 工具卡本地化提示使用：
+     * `renderToolText` 不读取它，面向模型的输出保持原样。
+     */
+    requestedProvider?: string;
+    /** 因无凭据或无额度接口而被隐藏的供应商行数（只有隐藏过才出现）。 */
+    hiddenProviders?: number;
+    /** 存在价格/倍率数据但因未传 `include_pricing` 而未输出。 */
+    pricingOmitted?: boolean;
 }
 
 /**
@@ -411,11 +422,14 @@ export function buildToolValue(
         notes.push(`${String(hidden)} 个无凭据或无额度接口的供应商已隐藏，`
             + '传 include_unconfigured:true 显示');
     }
-    if (options.includePricing !== true) {
     // 只写一行而非每行一条：提示说明价格存在以及怎么查看。
-        const priced = selected.some(provider => (provider.pricing?.length ?? 0) > 0
+    // 同时把这一事实作为结构化字段带出，供 Web 工具卡按当前 locale 生成提示，
+    // 不必解析中文 note 文本。
+    let pricingOmitted = false;
+    if (options.includePricing !== true) {
+        pricingOmitted = selected.some(provider => (provider.pricing?.length ?? 0) > 0
             || (provider.rateMultipliers?.length ?? 0) > 0);
-        if (priced) notes.push('有模型价格与倍率数据可展开，传 include_pricing:true 查看');
+        if (pricingOmitted) notes.push('有模型价格与倍率数据可展开，传 include_pricing:true 查看');
     }
     else if (shown.some(provider => provider.pricingTruncated !== undefined)) {
         notes.push(`价格明细每个供应商最多显示 ${String(pricingBudget)} 行`);
@@ -428,6 +442,12 @@ export function buildToolValue(
             ? { providersTruncated: { shown: MAX_TOOL_PROVIDERS, total: selected.length } }
             : {}),
         notes,
+        // 与其它 wire 字段一样有长度上限；面向模型的备注仍保留原始文本。
+        ...(requested !== undefined && requested !== ''
+            ? { requestedProvider: clampText(requested, FIELD_LIMITS.providerId) }
+            : {}),
+        ...(hidden > 0 ? { hiddenProviders: hidden } : {}),
+        ...(pricingOmitted ? { pricingOmitted: true } : {}),
     };
 }
 
