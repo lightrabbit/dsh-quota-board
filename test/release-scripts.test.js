@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { resolveNextVersion } from '../scripts/prepare-release.mjs';
+import { parseReleaseSpec, resolveNextVersion } from '../scripts/prepare-release.mjs';
 import { buildPublishArgs, PUBLISH_DIST_TAG, parseStageResult, queryRegistryVersion, tarballFileName, verifyPackage } from '../scripts/publish-candidate.mjs';
 import { checkPackedManifest, collectRelativeLinks, repositorySlug, verifyCandidateTarball } from '../scripts/verify-release.mjs';
 
@@ -27,6 +27,15 @@ function makeFakeTarball(dir, name, version, files = ['package.json']) {
     const bytes = readFileSync(tgz);
     return { tgz, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
+
+test('发布脚本：参数解析兼容 pnpm 保留 -- 与 npm 去掉 -- 两种转发，拒绝缺参多参', () => {
+    assert.equal(parseReleaseSpec(['0.3.0-rc.2']), '0.3.0-rc.2');
+    assert.equal(parseReleaseSpec(['--', '0.3.0-rc.2']), '0.3.0-rc.2');
+    assert.equal(parseReleaseSpec(['--', 'patch']), 'patch');
+    assert.throws(() => parseReleaseSpec([]), /用法/);
+    assert.throws(() => parseReleaseSpec(['--']), /用法/);
+    assert.throws(() => parseReleaseSpec(['0.3.0-rc.2', 'extra']), /用法/);
+});
 
 test('发布脚本：版本号推导支持 bump 关键字、显式预发布号并拒绝回退、同版本与非法输入', () => {
     assert.equal(resolveNextVersion('0.2.2-rc.5', 'patch'), '0.2.3');

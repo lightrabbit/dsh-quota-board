@@ -62,6 +62,18 @@ export function resolveNextVersion(current, spec) {
     throw new Error(`无法识别的版本参数「${spec}」，请用 patch | minor | major 或显式 SemVer（如 0.3.0-rc.2）`);
 }
 
+/**
+ * 解析命令行版本参数：兼容 pnpm 保留字面量 `--`（`pnpm run release:prepare -- X.Y.Z`）
+ * 与 npm 去掉 `--` 两种转发方式；只接受唯一一个参数，多传或漏传都拒绝。
+ */
+export function parseReleaseSpec(argv) {
+    const args = argv[0] === '--' ? argv.slice(1) : argv;
+    if (args.length !== 1 || typeof args[0] !== 'string' || args[0] === '') {
+        throw new Error('用法：pnpm run release:prepare -- <patch|minor|major|X.Y.Z[-rc.N]>');
+    }
+    return args[0];
+}
+
 function git(root, args, allowFailure = false) {
     try {
         return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -74,8 +86,7 @@ function git(root, args, allowFailure = false) {
 
 async function main() {
     const root = resolve(import.meta.dirname, '..');
-    const spec = process.argv[2];
-    if (!spec) throw new Error('用法：npm run release:prepare -- <patch|minor|major|X.Y.Z[-rc.N]>');
+    const spec = parseReleaseSpec(process.argv.slice(2));
 
     if (git(root, ['status', '--porcelain'])) throw new Error('工作区必须干净才能准备发布');
     if (git(root, ['branch', '--show-current']) !== 'master') throw new Error('必须从 master 分支准备发布');
