@@ -238,8 +238,8 @@ test('store: a locale switch republishes state and the translator follows it', a
         locale.switch('zh-CN');
         assert.equal(store.getSnapshot().locale, 'zh');
         assert.deepEqual(seen, ['zh']);
-        assert.equal(createTranslator('zh')('section.title'), '额度');
-        assert.equal(createTranslator('en')('section.title'), 'Quota');
+        assert.equal(createTranslator('zh')('section.title'), '额度面板');
+        assert.equal(createTranslator('en')('section.title'), 'Quota panel');
         assert.equal(createTranslator('en')('panel.updated', { seconds: 12 }), 'updated 12s ago');
         assert.equal(createTranslator('zh')('panel.updated', { seconds: 12 }), '12 秒前更新');
     }

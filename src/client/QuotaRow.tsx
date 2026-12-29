@@ -47,6 +47,7 @@ import { DEFAULT_RESET_TIME_MODE } from './panel-prefs.js';
 import type { ResetTimeMode } from './panel-prefs.js';
 import { providerColor } from './provider-colors.js';
 import { BadgeTooltip } from './BadgeTooltip.js';
+import { PercentTooltip } from './PercentTooltip.js';
 
 /** 每个供应商最多渲染的倍率行数。 */
 const MAX_RATE_MULTIPLIERS = 6;
@@ -326,16 +327,18 @@ export interface QuotaRowProps {
     resetTimeMode?: ResetTimeMode;
     /** 切换看板级的重置时刻模式（必需：每个按钮都必须能用）。 */
     onToggleResetTimeMode: () => void;
+    /** 是否为该供应商块的最后一个窗口且后面不再跟价格/倍率块（末行进度条底边距归零，块间距统一交给供应商间距）。 */
+    isLastWindow?: boolean;
 }
 
 /**
- * 行的 title：时钟事实与两个剩余数字。
+ * 进度百分比自定义 tooltip 的正文：时钟事实与两个剩余数字。
  *
  * 刻意与显示模式无关：行自身的读数从不改变，
  * 所以它的 tooltip 一次性解释两个比率，
  * 而不是在开关变化时就重新给自己贴标签。
  */
-function rowTitle(
+export function rowPercentTooltipText(
     window: QuotaWindow,
     nowMs: number,
     t: Translator,
@@ -389,6 +392,7 @@ export function QuotaRow({
     mode,
     resetTimeMode = DEFAULT_RESET_TIME_MODE,
     onToggleResetTimeMode,
+    isLastWindow = false,
 }: QuotaRowProps) {
     const label = windowLabel(window, t);
 
@@ -426,7 +430,7 @@ export function QuotaRow({
     const overPace = isHotWindow(window, nowMs);
     // 填充与标记来自同一次调用，因此永远不会落在不同的轴上。
     const axis = rowAxisView(window, nowMs, mode);
-    const title = rowTitle(window, nowMs, t, mode, providerId);
+    const tooltipText = rowPercentTooltipText(window, nowMs, t, mode, providerId);
 
     // 单行结构（没有 `lines`/`detail`）：宿主 `body` 只有在其内部存在
     // `detail` 部分时才切换为两行几何。窗口标签与尾部百分比是
@@ -453,18 +457,17 @@ export function QuotaRow({
                     )}
                 </span>
                 <span data-row-part="trailing">
-                    <span
-                        className="quota-board__row-percent"
-                        data-over-pace={overPace ? 'true' : 'false'}
-                        data-view={`${mode.axis}+${mode.scale}`}
-                        title={title}
+                    <PercentTooltip
+                        text={tooltipText}
+                        overPace={overPace}
+                        view={`${mode.axis}+${mode.scale}`}
                     >
                         {formatWindowPercent(window, axis.fillPercent, providerId)}
-                    </span>
+                    </PercentTooltip>
                 </span>
             </div>
             <div
-                className="quota-board__bar"
+                className={isLastWindow && window.blocked !== true ? 'quota-board__bar quota-board__bar--last' : 'quota-board__bar'}
                 role="progressbar"
                 aria-label={label}
                 aria-valuemin={0}
@@ -543,6 +546,8 @@ export function ProviderBlock({
     const shown = pricing.slice(0, maxPricingRows);
     const multipliers: RateMultiplier[] = provider.rateMultipliers ?? [];
     const shownRates = multipliers.slice(0, MAX_RATE_MULTIPLIERS);
+    // 窗口后面若还有价格或倍率块，块尾是列表而不是进度条，bar 保持普通 4px 间距。
+    const hasFooterAfterWindows = shown.length > 0 || shownRates.length > 0;
     const statusNote = provider.status === 'no-credential'
         ? t('panel.noCredential')
         : provider.status === 'no-api'
@@ -587,7 +592,7 @@ export function ProviderBlock({
                     <span className="quota-board__provider-caret" aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
                 </span>
             </div>
-            <div id={bodyId} hidden={collapsed}>
+            <div id={bodyId} hidden={collapsed} className="quota-board__provider-body">
                 {statusNote === undefined ? null : <p className="quota-board__provider-note">{statusNote}</p>}
                 {provider.error === undefined ? null : <p className="quota-board__provider-error">{provider.error}</p>}
                 {warnings.map((warning, index) => (
@@ -604,6 +609,7 @@ export function ProviderBlock({
                         mode={mode}
                         resetTimeMode={resetTimeMode}
                         onToggleResetTimeMode={onToggleResetTimeMode}
+                        isLastWindow={index === provider.windows.length - 1 && !hasFooterAfterWindows}
                     />
                 ))}
                 {shown.length === 0 ? null : (

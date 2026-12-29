@@ -8,7 +8,8 @@
  */
 
 export const en: Record<string, string> = {
-    'section.title': 'Quota',
+    'section.title': 'Quota panel',
+    'section.githubLink': 'View dsh-quota-board on GitHub',
     'panel.loading': 'Loading quota…',
     'panel.error': 'Could not load quota: {message}',
     'panel.refresh': 'Refresh',
@@ -20,6 +21,7 @@ export const en: Record<string, string> = {
     'panel.noApi': 'no quota API for this provider',
     'panel.noApiCount': '{count} provider(s) without a quota API',
     'panel.noCredentialCount': '{count} provider(s) without a credential',
+    'panel.emptyUnconfigured': 'No quota rows yet; hover the panel title for unconfigured providers',
     'panel.credits': '{value} credits',
     'panel.resetsAt': 'resets {time}',
     'panel.resetsIn': 'resets in {duration}',
@@ -75,7 +77,8 @@ export const en: Record<string, string> = {
 };
 
 export const zh: Record<string, string> = {
-    'section.title': '额度',
+    'section.title': '额度面板',
+    'section.githubLink': '在 GitHub 查看 dsh-quota-board',
     'panel.loading': '正在读取额度…',
     'panel.error': '读取额度失败：{message}',
     'panel.refresh': '刷新',
@@ -87,6 +90,7 @@ export const zh: Record<string, string> = {
     'panel.noApi': '该供应商没有额度接口',
     'panel.noApiCount': '{count} 个供应商没有额度接口',
     'panel.noCredentialCount': '{count} 个供应商无凭据',
+    'panel.emptyUnconfigured': '暂无可展示的额度行，悬停标题查看未配置供应商',
     'panel.credits': '{value} 积分',
     'panel.resetsAt': '{time} 重置',
     'panel.resetsIn': '{duration}后重置',

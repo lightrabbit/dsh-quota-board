@@ -185,6 +185,7 @@ test('locale hygiene: every shipped message key is consumed by a component', () 
         readFileSync(new URL('../src/client/main.tsx', import.meta.url), 'utf8'),
         readFileSync(new URL('../src/client/QuotaRow.tsx', import.meta.url), 'utf8'),
         readFileSync(new URL('../src/client/QuotaPanel.tsx', import.meta.url), 'utf8'),
+        readFileSync(new URL('../src/client/SectionTitleExtras.tsx', import.meta.url), 'utf8'),
     ].join('\n');
     const keys = [...new Set([...messages.matchAll(/^\s*'(section|panel|window)\.[\w.-]+'/gm)].map(match => match[0].trim().replace(/^'|'$/g, '')))];
     assert.ok(keys.length > 10, 'the dictionary is non-trivial');

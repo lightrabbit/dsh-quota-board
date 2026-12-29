@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { ProviderBlock } from './QuotaRow.js';
 import { createTranslator } from './messages.js';
 import type { Translator } from './messages.js';
-import { summarizeProviderNames } from './notices.js';
+import { buildTitleSummaryItems, SectionTitleExtras } from './SectionTitleExtras.js';
 import {
     flipAxis,
     flipResetTimeMode,
@@ -111,98 +111,102 @@ export function QuotaPanel({ store, storage }: QuotaPanelProps) {
 
     const providers = state.snapshot.providers;
     // 有读数（ok）或有值得查看的失败的供应商单独成行；没有读数
-    // （无 API / 无凭据）的行各自折叠成一行计数，
-    // 具体名称悬停即可见。
+    // （无 API / 无凭据）的行不再占用面板底部行，移入标题悬停 tooltip。
     const listedProviders = providers.filter(provider => provider.status === 'ok' || provider.status === 'error');
-    const withoutApi = providers.filter(provider => provider.status === 'no-api');
-    const withoutCredential = providers.filter(provider => provider.status === 'no-credential');
     const secondsAgo = Math.max(0, Math.round((nowMs - state.snapshot.generatedAtMs) / 1000));
     const stale = state.phase === 'error';
-    const noCredentialTitle = summarizeProviderNames(withoutCredential.map(provider => provider.displayName), state.locale);
-    const noApiTitle = summarizeProviderNames(withoutApi.map(provider => provider.displayName), state.locale);
-    // Session 面板会隐藏主体渲染不出任何内容的分栏。既没有供应商
-    // 也没有失败的看板无话可说，所以让标题保持隐藏，
-    // 而不是在每个会话里都留一个永久空分栏。
-    if (providers.length === 0 && state.phase !== 'loading' && state.error === undefined) return null;
+    const summaryItems = useMemo(
+        () => buildTitleSummaryItems(providers, state.locale, t),
+        [providers, state.locale, t],
+    );
+    // 全部供应商都是无凭据/无接口时，正文没有窗口行可画：隐藏无意义的读数开关，
+    // 用一行紧凑引导告诉用户去悬停标题（不把红框计数搬回正文，也不留一片空白）。
+    const showEmptySummaryHint = listedProviders.length === 0
+        && summaryItems.length > 0
+        && state.phase !== 'loading'
+        && state.error === undefined;
+    // SectionTitleExtras 只返回 portal，不产生 slot 内占位 DOM；
+    // 因此空看板返回它时主体仍为空，宿主照常隐藏整个空分栏。
+    const titleExtras = <SectionTitleExtras githubLabel={t('section.githubLink')} items={summaryItems} />;
+    // 既没有供应商也没有失败的看板无话可说，不在 slot 里渲染主体。
+    if (providers.length === 0 && state.phase !== 'loading' && state.error === undefined) return titleExtras;
 
     return (
-        <div className="quota-board__section">
-            <style>{PANEL_CSS}</style>
-            <div className="quota-board__meta">
-                <span className="quota-board__stamp" data-stale={stale ? 'true' : 'false'}>
-                    {state.phase === 'loading' ? t('panel.loading') : stale ? t('panel.stale') : formatSecondsAgo(secondsAgo, t)}
-                </span>
-                {/* 两个相互独立的开关，不是三选一：第一个切换
+        <>
+            {titleExtras}
+            <div className="quota-board__section">
+                <style>{PANEL_CSS}</style>
+                <div className="quota-board__meta">
+                    <span className="quota-board__stamp" data-stale={stale ? 'true' : 'false'}>
+                        {state.phase === 'loading' ? t('panel.loading') : stale ? t('panel.stale') : formatSecondsAgo(secondsAgo, t)}
+                    </span>
+                    {/* 两个相互独立的开关，不是三选一：第一个切换
             轴，第二个切换口径，互不干扰。
             每个按钮显示的是它当前所处的状态。 */}
-                <div className="quota-board__mode-group" role="group" aria-label={t('panel.modeGroupLabel')}>
+                    {showEmptySummaryHint ? null : (
+                        <div className="quota-board__mode-group" role="group" aria-label={t('panel.modeGroupLabel')}>
+                            <button
+                                type="button"
+                                className="quota-board__mode-toggle"
+                                aria-label={`${t(AXIS_LABEL_KEYS[mode.axis])} · ${t(AXIS_NEXT_KEYS[mode.axis])}`}
+                                data-switch="axis"
+                                data-value={mode.axis}
+                                data-active={mode.axis === 'left' ? 'true' : 'false'}
+                                title={t(AXIS_NEXT_KEYS[mode.axis])}
+                                onClick={() => applyReading(flipAxis)}
+                            >
+                                {t(AXIS_LABEL_KEYS[mode.axis])}
+                            </button>
+                            <button
+                                type="button"
+                                className="quota-board__mode-toggle"
+                                aria-label={`${t(SCALE_LABEL_KEYS[mode.scale])} · ${t(SCALE_NEXT_KEYS[mode.scale])}`}
+                                data-switch="scale"
+                                data-value={mode.scale}
+                                data-active={mode.scale === 'pace' ? 'true' : 'false'}
+                                title={t(SCALE_NEXT_KEYS[mode.scale])}
+                                onClick={() => applyReading(flipScale)}
+                            >
+                                {t(SCALE_LABEL_KEYS[mode.scale])}
+                            </button>
+                        </div>
+                    )}
                     <button
                         type="button"
-                        className="quota-board__mode-toggle"
-                        aria-label={`${t(AXIS_LABEL_KEYS[mode.axis])} · ${t(AXIS_NEXT_KEYS[mode.axis])}`}
-                        data-switch="axis"
-                        data-value={mode.axis}
-                        data-active={mode.axis === 'left' ? 'true' : 'false'}
-                        title={t(AXIS_NEXT_KEYS[mode.axis])}
-                        onClick={() => applyReading(flipAxis)}
+                        className="quota-board__refresh"
+                        disabled={state.refreshing}
+                        onClick={() => {
+                            void store.refresh();
+                        }}
                     >
-                        {t(AXIS_LABEL_KEYS[mode.axis])}
-                    </button>
-                    <button
-                        type="button"
-                        className="quota-board__mode-toggle"
-                        aria-label={`${t(SCALE_LABEL_KEYS[mode.scale])} · ${t(SCALE_NEXT_KEYS[mode.scale])}`}
-                        data-switch="scale"
-                        data-value={mode.scale}
-                        data-active={mode.scale === 'pace' ? 'true' : 'false'}
-                        title={t(SCALE_NEXT_KEYS[mode.scale])}
-                        onClick={() => applyReading(flipScale)}
-                    >
-                        {t(SCALE_LABEL_KEYS[mode.scale])}
+                        {state.refreshing ? t('panel.refreshing') : t('panel.refresh')}
                     </button>
                 </div>
-                <button
-                    type="button"
-                    className="quota-board__refresh"
-                    disabled={state.refreshing}
-                    onClick={() => {
-                        void store.refresh();
-                    }}
-                >
-                    {state.refreshing ? t('panel.refreshing') : t('panel.refresh')}
-                </button>
+                {state.error === undefined ? null : (
+                    <p className="quota-board__notice quota-board__notice--error" role="status">{t('panel.error', { message: state.error })}</p>
+                )}
+                {state.phase === 'loading' && providers.length === 0 ? (
+                    <p className="quota-board__notice" role="status">{t('panel.loading')}</p>
+                ) : null}
+                {showEmptySummaryHint ? (
+                    <p className="quota-board__notice" role="status">{t('panel.emptyUnconfigured')}</p>
+                ) : null}
+                {listedProviders.map(provider => (
+                    <ProviderBlock
+                        key={provider.providerId}
+                        provider={provider}
+                        nowMs={nowMs}
+                        t={t}
+                        locale={state.locale}
+                        maxPricingRows={PANEL_MAX_PRICING}
+                        collapsed={collapsed.includes(provider.providerId)}
+                        onToggleCollapsed={toggleCollapsed}
+                        mode={mode}
+                        resetTimeMode={resetTimeMode}
+                        onToggleResetTimeMode={toggleResetTimeMode}
+                    />
+                ))}
             </div>
-            {state.error === undefined ? null : (
-                <p className="quota-board__notice quota-board__notice--error" role="status">{t('panel.error', { message: state.error })}</p>
-            )}
-            {state.phase === 'loading' && providers.length === 0 ? (
-                <p className="quota-board__notice" role="status">{t('panel.loading')}</p>
-            ) : null}
-            {listedProviders.map(provider => (
-                <ProviderBlock
-                    key={provider.providerId}
-                    provider={provider}
-                    nowMs={nowMs}
-                    t={t}
-                    locale={state.locale}
-                    maxPricingRows={PANEL_MAX_PRICING}
-                    collapsed={collapsed.includes(provider.providerId)}
-                    onToggleCollapsed={toggleCollapsed}
-                    mode={mode}
-                    resetTimeMode={resetTimeMode}
-                    onToggleResetTimeMode={toggleResetTimeMode}
-                />
-            ))}
-            {withoutCredential.length > 0 ? (
-                <p className="quota-board__notice" title={noCredentialTitle}>
-                    {t('panel.noCredentialCount', { count: String(withoutCredential.length) })}
-                </p>
-            ) : null}
-            {withoutApi.length > 0 ? (
-                <p className="quota-board__notice" title={noApiTitle}>
-                    {t('panel.noApiCount', { count: String(withoutApi.length) })}
-                </p>
-            ) : null}
-        </div>
+        </>
     );
 }

@@ -1199,6 +1199,62 @@ const cases = [
         to: '.default(300)',
         tests: 'test/plugin-entry.test.js',
     },
+    {
+        desc: '标题汇总 tooltip：无凭据分组过滤错状态（把无接口供应商算成无凭据）',
+        file: 'dist-test/client/SectionTitleExtras.js',
+        from: 'const withoutCredential = providers.filter(provider => provider.status === \'no-credential\');',
+        to: 'const withoutCredential = providers.filter(provider => provider.status === \'no-api\');',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '标题汇总 tooltip：无额度接口分组被吞掉（红框第二条提示消失）',
+        file: 'dist-test/client/SectionTitleExtras.js',
+        from: 'if (withoutApi.length > 0) {',
+        to: 'if (false) {',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '块间距统一：末行进度条丢失归零修饰类（块底残留 4px 内部行距破坏统一间距）',
+        file: 'dist-test/client/QuotaRow.js',
+        from: 'className: isLastWindow && window.blocked !== true ? \'quota-board__bar quota-board__bar--last\' : \'quota-board__bar\'',
+        to: 'className: \'quota-board__bar\'',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '块间距统一：价格/倍率列表上方进度条也错误加末行归零类',
+        file: 'dist-test/client/QuotaRow.js',
+        from: 'index === provider.windows.length - 1 && !hasFooterAfterWindows',
+        to: 'index === provider.windows.length - 1',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '标题 tooltip：Escape 退回冒泡阶段监听（overlay 下会把整个面板一起关掉）',
+        file: 'dist-test/client/SectionTitleExtras.js',
+        from: 'window.addEventListener(\'keydown\', onKeyDown, true);',
+        to: 'window.addEventListener(\'keydown\', onKeyDown);',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '百分比自定义 tooltip：行组件不再把正文传给 PercentTooltip（悬停无内容）',
+        file: 'dist-test/client/QuotaRow.js',
+        from: 'text: tooltipText,',
+        to: 'text: undefined,',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '百分比自定义 tooltip：触发器重新带上原生 title（浏览器 alt 提示框回归）',
+        file: 'dist-test/client/PercentTooltip.js',
+        from: 'className: "quota-board__row-percent",',
+        to: 'className: "quota-board__row-percent", title: text,',
+        tests: 'test/panel-render.test.js',
+    },
+    {
+        desc: '百分比自定义 tooltip：Escape 退回 document 冒泡监听（overlay 下连面板一起关）',
+        file: 'dist-test/client/PercentTooltip.js',
+        from: 'window.addEventListener(\'keydown\', onKeyDown, true);',
+        to: 'window.addEventListener(\'keydown\', onKeyDown);',
+        tests: 'test/panel-render.test.js',
+    },
 ];
 
 log(`# 变异检查 —— 测试真的守住了这些接线吗？（${new Date().toISOString()}）`);

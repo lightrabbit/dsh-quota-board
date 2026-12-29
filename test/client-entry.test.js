@@ -84,9 +84,9 @@ test('client entry: the section label follows the active locale', () => {
         apply(ctx);
         const label = registrations[0].options.label;
         assert.equal(typeof label, 'function', 'the label is a function so the panel re-resolves it on locale change');
-        assert.equal(label(), 'Quota');
+        assert.equal(label(), 'Quota panel');
         setLocale('zh-CN');
-        assert.equal(label(), '额度');
+        assert.equal(label(), '额度面板');
     }
     finally {
         for (const dispose of disposers) dispose();

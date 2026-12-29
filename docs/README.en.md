@@ -218,6 +218,8 @@ pnpm run verify:mutants  # serial mutation guard
 
 [MIT](../LICENSE)
 
+The title-bar GitHub link icon uses the original GitHub mark from simple-icons (CC0: solid circle with cutout cat) at 12×12px.
+
 ---
 
 If this plugin helps you, a ⭐ on [GitHub](https://github.com/lightrabbit/dsh-quota-board) is the best way to support its maintenance.

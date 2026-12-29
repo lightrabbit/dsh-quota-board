@@ -20,7 +20,9 @@ import {
     percentDecimalsForWindow,
     ProviderBlock,
     QuotaRow,
+    rowPercentTooltipText,
 } from '../dist-test/client/QuotaRow.js';
+import { PercentTooltip, PercentTooltipContent } from '../dist-test/client/PercentTooltip.js';
 import { QuotaPanel } from '../dist-test/client/QuotaPanel.js';
 import { PANEL_CSS } from '../dist-test/client/styles.js';
 import { createTranslator } from '../dist-test/client/messages.js';
@@ -35,6 +37,14 @@ import {
 import { rowAxisView } from '../dist/core/pace.js';
 import { buildToolValue, renderToolText } from '../dist/core/format.js';
 import { BadgeTooltipContent } from '../dist-test/client/BadgeTooltip.js';
+import {
+    buildTitleSummaryItems,
+    GITHUB_REPO_URL,
+    SectionTitleExtras,
+    TITLE_TOOLTIP_NAME_LIMIT,
+    TitleGithubLink,
+    TitleSummaryTooltipContent,
+} from '../dist-test/client/SectionTitleExtras.js';
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -163,7 +173,7 @@ test('precision: Kimi month renders 2 decimals, trailing zeros trimmed, scoped t
     const kimiProvider = (windows, overrides = {}) => provider(windows, { providerId: 'kimi-coding', ...overrides });
 
     assert.match(block(kimiProvider([kimiMonth(12.83)])), /class="quota-board__row-percent"[^>]*>12\.83%<\/span>/);
-    assert.match(block(kimiProvider([kimiMonth(12.83)])), /Used 12\.83% of the window/);
+    assert.match(rowPercentTooltipText(kimiMonth(12.83), NOW, createTranslator('en'), DEFAULT_MODE, 'kimi-coding') ?? '', /Used 12\.83% of the window/);
     assert.match(block(kimiProvider([kimiMonth(0.78)])), /class="quota-board__row-percent"[^>]*>0\.78%<\/span>/);
     // 末尾零会被去掉：12.80 → 12.8，12.00 → 12（绝不会是 12.80% / 12.00%）。
     assert.match(block(kimiProvider([kimiMonth(12.8)])), /class="quota-board__row-percent"[^>]*>12\.8%<\/span>/);
@@ -240,17 +250,19 @@ test('precision: formatWindowPercent / percentDecimalsForWindow / collapsed summ
     }
     // 配速口径（非回退）下，行的填充比例与 tooltip 中对应的预算数字精度完全一致。
     const rowPercentSpan = html => /<span class="quota-board__row-percent"[^>]*>([^<]+)<\/span>/.exec(html)?.[1] ?? '';
-    const rowPercentTitle = html => /<span class="quota-board__row-percent"[^>]*title="([^"]+)"/.exec(html)?.[1] ?? '';
+    const rowPercentTitle = (windowValue, modeValue) =>
+        rowPercentTooltipText(windowValue, NOW, createTranslator('en'), modeValue, 'kimi-coding') ?? '';
     const leftMode = { axis: 'left', scale: 'pace' };
     const leftHtml = block(kimiProvider, { mode: leftMode, collapsed: false });
+    assert.equal(/<span class="quota-board__row-percent"[^>]*\stitle=/.test(leftHtml), false, 'percent trigger must not use native title');
     const expectedLeft = formatWindowPercent(windows[0], rowAxisView(windows[0], NOW, leftMode).fillPercent, 'kimi-coding').slice(0, -1);
     assert.equal(rowPercentSpan(leftHtml), `${expectedLeft}%`);
-    assert.ok(rowPercentTitle(leftHtml).includes(`Pace budget ${expectedLeft}% left`), `pace tooltip paceLeft matches row precision: ${rowPercentTitle(leftHtml)}`);
+    assert.ok(rowPercentTitle(windows[0], leftMode).includes(`Pace budget ${expectedLeft}% left`), `pace tooltip paceLeft matches row precision: ${rowPercentTitle(windows[0], leftMode)}`);
     const usedMode = { axis: 'used', scale: 'pace' };
     const usedHtml = block(kimiProvider, { mode: usedMode, collapsed: false });
     const expectedSpent = formatWindowPercent(windows[0], rowAxisView(windows[0], NOW, usedMode).fillPercent, 'kimi-coding').slice(0, -1);
     assert.equal(rowPercentSpan(usedHtml), `${expectedSpent}%`);
-    assert.ok(rowPercentTitle(usedHtml).includes(`${expectedSpent}% spent`), `pace tooltip paceSpent matches row precision: ${rowPercentTitle(usedHtml)}`);
+    assert.ok(rowPercentTitle(windows[0], usedMode).includes(`${expectedSpent}% spent`), `pace tooltip paceSpent matches row precision: ${rowPercentTitle(windows[0], usedMode)}`);
     assert.match(block(kimiProvider, { collapsed: true }), /title="[^"]*=12\.83%[^"]*"/);
 });
 
@@ -360,12 +372,18 @@ function openPanel(providers, overrides = {}) {
     }));
 }
 
+/** 构造标题 tooltip 的汇总条目（使用对应语言的真实翻译器）。 */
+function summaryItems(providers, locale = 'en') {
+    return buildTitleSummaryItems(providers, locale, createTranslator(locale));
+}
+
 test('section: renders the section body, controls and provider rows without a floating surface', () => {
-    const html = openPanel([
+    const providers = [
         { providerId: 'a', displayName: 'Alpha', status: 'ok', windows: [rateWindow('week', 10)], fetchedAtMs: NOW },
         { providerId: 'b', displayName: 'Beta', status: 'no-credential', credentialKind: 'none', windows: [], fetchedAtMs: NOW },
         { providerId: 'c', displayName: 'Gamma', status: 'no-api', windows: [], fetchedAtMs: NOW },
-    ]);
+    ];
+    const html = openPanel(providers);
     assert.match(html, /class="quota-board__section"/);
     assert.match(html, /just now|s ago/);
     assert.match(html, />Refresh</);
@@ -375,11 +393,14 @@ test('section: renders the section body, controls and provider rows without a fl
     assert.equal(html.includes('quota-board__panel'), false, 'the Session panel owns the surface');
     assert.equal(html.includes('role="dialog"'), false, 'no separate popover remains');
     assert.equal(/data-provider="b"/.test(html), false, 'a no-credential provider is summarized, not listed');
-    assert.match(html, /1 provider\(s\) without a credential/);
-    assert.match(html, /title="Beta"/, 'the summary title lists the folded provider names');
     assert.equal(/data-provider="c"/.test(html), false, 'a no-API provider is summarized, not listed');
-    assert.match(html, /1 provider\(s\) without a quota API/);
-    assert.match(html, /title="Gamma"/);
+    assert.equal(html.includes('provider(s) without a credential'), false, 'credential counts no longer take body space');
+    assert.equal(html.includes('provider(s) without a quota API'), false, 'no-API counts no longer take body space');
+    const items = summaryItems(providers);
+    assert.deepEqual(items, [
+        { countText: '1 provider(s) without a credential', namesText: 'Beta' },
+        { countText: '1 provider(s) without a quota API', namesText: 'Gamma' },
+    ]);
 });
 
 test('section: an error state shows stale data plus a readable failure line', () => {
@@ -529,12 +550,20 @@ test('axis: a window running ahead reads as fill-past-marker in usage mode, fill
     assert.match(left, /data-over-pace="true"/, 'fill (20) short of the marker (57.1)');
 });
 
-test('axis: the row title keeps both raw figures (used, elapsed, the two remainings)', () => {
+test('axis: the row percent custom tooltip keeps both raw figures (used, elapsed, the two remainings)', () => {
     const used = block(provider([rateWindow('week', 25)]));
     const left = block(provider([rateWindow('week', 25)]), { mode: { axis: 'left', scale: 'full' } });
-    const expected = /Used 25% of the window; the pace line sits at 42\.9%\. · Full view leaves 75%; pace view leaves 41\.7%\./;
-    assert.match(used, expected);
-    assert.match(left, expected, 'the tooltip states both axes regardless of the drawn one');
+    const usedText = rowPercentTooltipText(rateWindow('week', 25), NOW, createTranslator('en'), { axis: 'used', scale: 'full' }, 'p');
+    const leftText = rowPercentTooltipText(rateWindow('week', 25), NOW, createTranslator('en'), { axis: 'left', scale: 'full' }, 'p');
+    const expected = 'Used 25% of the window; the pace line sits at 42.9%. · Full view leaves 75%; pace view leaves 41.7%.';
+    assert.equal(usedText, expected);
+    assert.equal(leftText, expected, 'the tooltip states both axes regardless of the drawn one');
+    assert.equal(/<span class="quota-board__row-percent"[^>]*\stitle=/.test(used), false, 'no native title on percent trigger');
+    assert.equal(/<span class="quota-board__row-percent"[^>]*\stitle=/.test(left), false, 'no native title on percent trigger in left axis either');
+    assert.equal(used.includes('Used 25% of the window'), false, 'closed custom tooltip content is not inline in the row markup');
+    const tipHtml = render(createElement(PercentTooltipContent, { text: usedText }));
+    assert.match(tipHtml, /Used 25% of the window; the pace line sits at 42\.9%\./);
+    assert.match(tipHtml, /Full view leaves 75%; pace view leaves 41\.7%\./);
 });
 
 test('axis: a window with no pace line draws no marker in either mode, and says why', () => {
@@ -542,39 +571,71 @@ test('axis: a window with no pace line draws no marker in either mode, and says 
     for (const mode of [{ axis: 'used', scale: 'full' }, { axis: 'left', scale: 'full' }]) {
         const html = block(provider([noReset]), { mode });
         assert.equal(html.includes('data-testid="pace-marker"'), false, `no marker on the ${mode.axis} axis`);
-        assert.match(html, /No pace line for this window; showing the full-remaining view\./);
+        assert.match(rowPercentTooltipText(noReset, NOW, createTranslator('en'), mode, 'p') ?? '', /No pace line for this window; showing the full-remaining view\./);
     }
     assert.match(block(provider([noReset])), /width:40%/);
     assert.match(block(provider([noReset]), { mode: { axis: 'left', scale: 'full' } }), /width:60%/);
 });
 
-test('folding: no-credential rows collapse into one summary with a hover name list', () => {
-    const html = openPanel([
+test('folding: no-credential rows move their count and name list into the title tooltip items', () => {
+    const providers = [
         { providerId: 'a', displayName: 'Alpha', status: 'ok', windows: [rateWindow('week', 10)], fetchedAtMs: NOW },
         { providerId: 'b1', displayName: 'Beta One', status: 'no-credential', credentialKind: 'none', windows: [], fetchedAtMs: NOW },
         { providerId: 'b2', displayName: 'Beta Two', status: 'no-credential', credentialKind: 'none', windows: [], fetchedAtMs: NOW },
-    ]);
+    ];
+    const html = openPanel(providers);
     assert.equal(/data-provider="b1"/.test(html), false, 'no detail row for a credential-less provider');
-    assert.match(html, /2 provider\(s\) without a credential/);
-    assert.match(html, /title="Beta One, Beta Two"/);
+    assert.equal(html.includes('2 provider(s) without a credential'), false, 'count summary is removed from the panel body');
+    const items = summaryItems(providers);
+    assert.deepEqual(items, [{ countText: '2 provider(s) without a credential', namesText: 'Beta One, Beta Two' }]);
+    const tip = render(createElement(TitleSummaryTooltipContent, { items }));
+    assert.match(tip, />2 provider\(s\) without a credential</);
+    assert.match(tip, />Beta One, Beta Two</);
 });
 
-test('folding: the credential summary title truncates a long list', () => {
+test('folding: the credential tooltip name list still truncates a long list', () => {
     const providerNames = Array.from({ length: 25 }, (_unused, index) => ({ providerId: `p${String(index)}`, displayName: `Name ${String(index)}`, status: 'no-credential', credentialKind: 'none', windows: [], fetchedAtMs: NOW }));
     const html = openPanel(providerNames);
-    assert.match(html, /25 provider\(s\) without a credential/);
-    assert.match(html, /and 5 more/, 'past 20 names the title summarizes the rest');
+    assert.equal(html.includes('25 provider(s)'), false);
+    const items = summaryItems(providerNames);
+    assert.equal(items[0].countText, '25 provider(s) without a credential');
+    assert.equal(TITLE_TOOLTIP_NAME_LIMIT, 10);
+    assert.match(items[0].namesText ?? '', /and 15 more/, 'past the title tooltip limit the tooltip summarizes the rest');
+    assert.equal((items[0].namesText ?? '').includes('Name 9'), true);
+    assert.equal((items[0].namesText ?? '').includes('Name 10'), false, 'truncated tail names are not emitted unbounded');
 });
 
-test('locale: zh renders the switches, the summaries and the section controls in Chinese', () => {
-    const html = openPanel([
+test('empty-unconfigured board: hides inert reading switches and shows one compact hover-title hint instead of counts', () => {
+    const providers = [
+        { providerId: 'n1', displayName: 'NoCred', status: 'no-credential', windows: [], fetchedAtMs: NOW },
+        { providerId: 'n2', displayName: 'NoApi', status: 'no-api', windows: [], fetchedAtMs: NOW },
+    ];
+    const enHtml = openPanel(providers);
+    assert.match(enHtml, /No quota rows yet; hover the panel title for unconfigured providers/);
+    assert.match(enHtml, /Refresh/, 'refresh remains available');
+    assert.equal(enHtml.includes('class="quota-board__mode-group"'), false, 'usage/full switches are hidden when there are no rows');
+    assert.equal(enHtml.includes('provider(s) without a credential'), false, 'red-box count lines stay out of the body');
+    assert.equal(enHtml.includes('provider(s) without a quota API'), false);
+
+    const zhHtml = openPanel(providers, { state: { locale: 'zh' } });
+    assert.match(zhHtml, /暂无可展示的额度行，悬停标题查看未配置供应商/);
+    assert.equal(zhHtml.includes('1 个供应商无凭据'), false);
+
+    const normalHtml = openPanel([{ providerId: 'ok', displayName: 'Ok', status: 'ok', windows: [rateWindow('week', 10)], fetchedAtMs: NOW }]);
+    assert.match(normalHtml, /class="quota-board__mode-group"/, 'reading switches stay when rows exist');
+    assert.equal(normalHtml.includes('No quota rows yet'), false);
+});
+
+test('locale: zh renders the switches and controls in body and summary items in Chinese', () => {
+    const providers = [
         { providerId: 'a', displayName: '甲', status: 'ok', windows: [rateWindow('week', 10), rateWindow('5h', 30)], fetchedAtMs: NOW },
         { providerId: 'b', displayName: '乙', status: 'no-credential', credentialKind: 'none', windows: [], fetchedAtMs: NOW },
-    ], { state: { locale: 'zh' } });
+    ];
+    const html = openPanel(providers, { state: { locale: 'zh' } });
     assert.match(html, />用量</, 'the zh button reads 用量');
     assert.match(html, />刷新</);
-    assert.match(html, /1 个供应商无凭据/);
-    assert.match(html, /title="乙"/);
+    assert.equal(html.includes('1 个供应商无凭据'), false, 'zh body no longer prints the credential summary line');
+    assert.deepEqual(summaryItems(providers, 'zh'), [{ countText: '1 个供应商无凭据', namesText: '乙' }]);
 });
 
 test('folding scope: a FAILING provider must stay on the panel with its reason', () => {
@@ -597,19 +658,226 @@ test('folding scope: a FAILING provider must stay on the panel with its reason',
 });
 
 test('folding scope: a failing provider next to placeholders is listed while they fold', () => {
-    const html = openPanel([
+    const providers = [
         { providerId: 'ok1', displayName: 'Alpha', status: 'ok', windows: [rateWindow('week', 10)], fetchedAtMs: NOW },
         { providerId: 'broken', displayName: 'Broken', status: 'error', error: 'HTTP 500: upstream', windows: [], fetchedAtMs: NOW },
         { providerId: 'nocred', displayName: 'NoCred', status: 'no-credential', credentialKind: 'none', windows: [], fetchedAtMs: NOW },
         { providerId: 'noapi', displayName: 'NoApi', status: 'no-api', windows: [], fetchedAtMs: NOW },
-    ]);
+    ];
+    const html = openPanel(providers);
     assert.match(html, /data-provider="ok1"/);
     assert.match(html, /data-provider="broken"/);
     assert.match(html, /HTTP 500: upstream/);
     assert.equal(/data-provider="nocred"/.test(html), false);
     assert.equal(/data-provider="noapi"/.test(html), false);
-    assert.match(html, /1 provider\(s\) without a credential/);
-    assert.match(html, /1 provider\(s\) without a quota API/);
+    assert.equal(html.includes('provider(s) without a credential'), false);
+    assert.equal(html.includes('provider(s) without a quota API'), false);
+    assert.deepEqual(summaryItems(providers), [
+        { countText: '1 provider(s) without a credential', namesText: 'NoCred' },
+        { countText: '1 provider(s) without a quota API', namesText: 'NoApi' },
+    ]);
+});
+
+// ── 标题「额度面板」+ GitHub 图标 + 标题悬停汇总 tooltip ──────────────────────
+
+test('title summary items: skip ok/error rows, keep count-only when names are blank, empty when nothing folded', () => {
+    assert.deepEqual(summaryItems([
+        { providerId: 'ok', displayName: 'Ok', status: 'ok', windows: [], fetchedAtMs: NOW },
+        { providerId: 'err', displayName: 'Err', status: 'error', windows: [], fetchedAtMs: NOW },
+    ]), []);
+    assert.deepEqual(summaryItems([
+        { providerId: 'api', displayName: 'NoApi', status: 'no-api', windows: [], fetchedAtMs: NOW },
+        { providerId: 'cred', displayName: 'NoCred', status: 'no-credential', windows: [], fetchedAtMs: NOW },
+    ], 'zh'), [
+        { countText: '1 个供应商无凭据', namesText: 'NoCred' },
+        { countText: '1 个供应商没有额度接口', namesText: 'NoApi' },
+    ], 'credential group comes first even if providers arrive in another order');
+    assert.deepEqual(summaryItems([
+        { providerId: 'blank', displayName: '   ', status: 'no-api', windows: [], fetchedAtMs: NOW },
+    ]), [{ countText: '1 provider(s) without a quota API' }], 'empty names omit namesText instead of emitting an empty key');
+});
+
+test('title summary tooltip content: renders red-box count lines verbatim, escapes names, uses no notice rows', () => {
+    const items = [
+        { countText: '7 个供应商无凭据', namesText: '甲、乙' },
+        { countText: '33 个供应商没有额度接口', namesText: '<b>丙</b>' },
+    ];
+    const html = render(createElement(TitleSummaryTooltipContent, { items }));
+    assert.match(html, />7 个供应商无凭据</);
+    assert.match(html, />33 个供应商没有额度接口</);
+    assert.match(html, /&lt;b&gt;丙&lt;\/b&gt;/);
+    assert.equal(html.includes('<b>丙</b>'), false);
+    assert.equal(html.includes('quota-board__notice'), false);
+    assert.equal(html.includes('title='), false);
+    assert.equal(html.includes('style='), false);
+});
+
+test('title GitHub link: text-sized svg points at the plugin repository with safe new-tab attributes', () => {
+    const html = render(createElement(TitleGithubLink, { label: '在 GitHub 查看 dsh-quota-board' }));
+    assert.match(html, /^<a /);
+    assert.match(html, /href="https:\/\/github\.com\/lightrabbit\/dsh-quota-board"/);
+    assert.equal(GITHUB_REPO_URL, 'https://github.com/lightrabbit/dsh-quota-board');
+    assert.match(html, /target="_blank"/);
+    assert.match(html, /rel="noopener noreferrer"/);
+    assert.match(html, /aria-label="在 GitHub 查看 dsh-quota-board"/);
+    assert.match(html, /<svg[^>]*class="quota-board__github-icon"[^>]*width="12"[^>]*height="12"/);
+    assert.match(html, /viewBox="0 0 24 24"/, 'original full 24x24 GitHub mark viewBox restored');
+    assert.equal((html.match(/<path\b/g) ?? []).length, 1, 'single silhouette path');
+    assert.match(
+        html,
+        /d="M12 \.297c-6\.63 0-12 5\.373-12 12 [^"]*C20\.565 22\.092 24 17\.592 24 12\.297c0-6\.627-5\.373-12-12-12"/,
+        'original full circle-background + cutout-cat mark path, not the cropped cat-only silhouette',
+    );
+    assert.equal(html.includes('1.76 4.84'), false, 'cropped cat-only viewBox removed');
+    assert.match(html, /aria-hidden="true"/);
+});
+
+test('title extras: renders no inline DOM into the section slot (portals only), so empty-section hiding is untouched', () => {
+    const html = render(createElement(SectionTitleExtras, {
+        githubLabel: 'GitHub',
+        items: [{ countText: '1 个供应商无凭据', namesText: '乙' }],
+    }));
+    assert.equal(html, '');
+    assert.equal(createTranslator('zh')('section.title'), '额度面板');
+    assert.equal(createTranslator('en')('section.title'), 'Quota panel');
+    assert.equal(createTranslator('zh')('section.githubLink') !== 'section.githubLink', true);
+    assert.equal(createTranslator('en')('section.githubLink') !== 'section.githubLink', true);
+});
+
+test('last window bar marker: only the final window carries the divider-alignment modifier', () => {
+    const multi = block(provider([rateWindow('5h', 12), rateWindow('week', 34)]));
+    const bars = [...multi.matchAll(/<div class="(quota-board__bar(?: quota-board__bar--last)?)"/g)].map(match => match[1]);
+    assert.deepEqual(bars, ['quota-board__bar', 'quota-board__bar quota-board__bar--last']);
+
+    const rateThenBalance = block(provider([
+        rateWindow('5h', 12),
+        { id: 'balance', label: 'balance', kind: 'balance', remaining: 5, currency: 'USD' },
+    ]));
+    const lastBars = [...rateThenBalance.matchAll(/class="(quota-board__bar(?: quota-board__bar--last)?)"/g)].map(match => match[1]);
+    assert.deepEqual(lastBars, ['quota-board__bar'], 'non-last rate bar keeps the normal 4px gap before the following balance row');
+
+    const withPricing = block(provider([rateWindow('week', 12)], {
+        pricing: [{ model: 'm', inputPer1M: 1, outputPer1M: 2, unit: 'USD' }],
+    }));
+    assert.match(withPricing, /class="quota-board__bar" role="progressbar"/, 'bar before pricing list keeps normal margin and is not block-tail aligned');
+
+    const withMultipliers = block(provider([rateWindow('week', 12)], {
+        rateMultipliers: [{ model: 'm', rate: 1.2 }],
+    }));
+    assert.match(withMultipliers, /class="quota-board__bar" role="progressbar"/, 'bar before multiplier list keeps normal margin');
+
+    const blockedLast = block(provider([rateWindow('week', 100, { blocked: true })]));
+    assert.match(blockedLast, /class="quota-board__bar" role="progressbar"/, 'blocked window shows error text below bar so bar is not the visual tail');
+});
+
+test('spacing and title extras stylesheet: uniform 2px block rhythm, zero trailing margins and theme tokens are locked', () => {
+    assert.match(PANEL_CSS, /\.quota-board__provider\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s, 'provider is a flex column so block bottoms are deterministic');
+    const siblingRule = /\.quota-board__provider \+ \.quota-board__provider\s*\{([^}]*)\}/s.exec(PANEL_CSS)?.[1] ?? '';
+    assert.match(siblingRule, /margin-top:\s*2px;/);
+    assert.equal(/border-top|padding-top/.test(siblingRule), false, 'no internal provider hairline or extra padding competing with section dividers');
+    assert.match(PANEL_CSS, /\.quota-board__bar--last\s*\{\s*margin-bottom:\s*0;\s*\}/s);
+    assert.match(PANEL_CSS, /\.quota-board__provider-body > :last-child\s*\{[^}]*margin-bottom:\s*0;/s);
+    assert.match(PANEL_CSS, /\.quota-board__provider-body > \.quota-board__rates:last-child \.quota-board__pricing\s*\{[^}]*margin-bottom:\s*0;/s);
+    assert.match(PANEL_CSS, /\.quota-board__github-link\s*\{[^}]*z-index:\s*2;[^}]*color:\s*var\(--dsw-alias-label-tertiary\);/s);
+    assert.match(PANEL_CSS, /\.quota-board__github-icon\s*\{[^}]*width:\s*12px;[^}]*height:\s*12px;/s, 'icon stays 12x12 matching title font size');
+    assert.equal(/\.quota-board__github-icon\s*\{[^}]*\btop\s*:/s.test(PANEL_CSS), false, 'no hardcoded vertical offset on icon');
+    assert.match(PANEL_CSS, /\.quota-board__title-tooltip\s*\{[^}]*pointer-events:\s*none;/s);
+    assert.match(PANEL_CSS, /\.quota-board__title-tooltip-names\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\);/s, 'secondary label color keeps >=4.5:1 contrast in light theme');
+    assert.match(PANEL_CSS, /\.quota-board__github-link::before\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*-4px -4px -4px -1px;/s);
+    assert.match(PANEL_CSS, /\.quota-board__provider-error\s*\{[^}]*display:\s*block;/s);
+    assert.match(PANEL_CSS, /\.quota-board__row > \.quota-board__provider-error\s*\{[^}]*margin-bottom:\s*0;/s);
+});
+
+test('percent custom tooltip trigger: no native title, keeps exact row classes/data marks and trailing adjacency', () => {
+    const withTip = render(createElement(PercentTooltip, {
+        text: '窗口已用 16%，配速线在 86%。 · 完整口径剩余 84%，配速口径剩余 81.4%',
+        overPace: true,
+        view: 'used+full',
+    }, '16%'));
+    assert.equal(withTip, '<span class="quota-board__row-percent" data-over-pace="true" data-view="used+full" tabindex="0">16%</span>');
+    assert.equal(withTip.includes('title='), false, 'trigger must never carry browser-native title');
+    assert.equal(withTip.includes('role="tooltip"'), false);
+    assert.equal(withTip.includes('窗口已用'), false, 'closed tooltip text stays out of the row markup');
+
+    const noTip = render(createElement(PercentTooltip, { text: undefined, overPace: false, view: 'left+pace' }, '—'));
+    assert.equal(noTip, '<span class="quota-board__row-percent" data-over-pace="false" data-view="left+pace">—</span>');
+
+    const rowHtml = block(provider([rateWindow('week', 16)]));
+    assert.match(rowHtml, /data-row-part="trailing"><span class="quota-board__row-percent" data-over-pace="false" data-view="used\+full" tabindex="0">16%<\/span>/);
+});
+
+test('percent custom tooltip content: splits on middle dot into lines and escapes HTML with no styles', () => {
+    const html = render(createElement(PercentTooltipContent, {
+        text: '窗口已用 16%，配速线在 86%。 · 完整口径剩余 84%，配速口径剩余 81.4% · <script>alert(1)</script>',
+    }));
+    const lines = [...html.matchAll(/<div class="quota-board__row-tooltip-line">([\s\S]*?)<\/div>/g)].map(match => match[1]);
+    assert.deepEqual(lines, [
+        '窗口已用 16%，配速线在 86%。',
+        '完整口径剩余 84%，配速口径剩余 81.4%',
+        '&lt;script&gt;alert(1)&lt;/script&gt;',
+    ]);
+    assert.equal(html.includes('<script'), false);
+    assert.equal(html.includes('style='), false);
+    assert.equal(html.includes('title='), false);
+});
+
+test('compiled percent tooltip and QuotaRow wiring: Floating UI portal/tooltip, capture Escape, no native title prop', () => {
+    const percentJs = readFileSync(new URL('../dist-test/client/PercentTooltip.js', import.meta.url), 'utf8');
+    for (const primitive of ['FloatingPortal', 'autoUpdate', 'offset', 'flip', 'shift', 'size', 'useHover', 'useFocus', 'useDismiss', 'useRole', 'safePolygon']) {
+        assert.match(percentJs, new RegExp(`\\b${primitive}\\b`), `${primitive} wired into PercentTooltip`);
+    }
+    assert.match(percentJs, /role:\s*['"]tooltip['"]/);
+    assert.match(percentJs, /escapeKey:\s*false/, 'Floating UI Escape disabled so custom capture Escape owns layering');
+    assert.match(percentJs, /window\.addEventListener\(['"]keydown['"], onKeyDown, true\)/);
+    assert.match(percentJs, /window\.removeEventListener\(['"]keydown['"], onKeyDown, true\)/);
+    assert.match(percentJs, /event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setOpen\(false\);/);
+    assert.match(percentJs, /crossAxis: false/);
+    assert.equal(/\btitle\s*:/.test(percentJs), false, 'no native title property emitted anywhere in PercentTooltip');
+    assert.equal(percentJs.includes('dangerouslySetInnerHTML'), false);
+    assert.equal(percentJs.includes('innerHTML'), false);
+
+    const rowJs = readFileSync(new URL('../dist-test/client/QuotaRow.js', import.meta.url), 'utf8');
+    assert.match(rowJs, /_jsx\(PercentTooltip, \{\s*text: tooltipText\b/, 'QuotaRow passes computed row tooltip text to PercentTooltip');
+    assert.equal(rowJs.includes('title: tooltipText'), false, 'QuotaRow never passes tooltip text to native title');
+
+    assert.match(PANEL_CSS, /\.quota-board__row-tooltip\s*\{[^}]*max-width:\s*min\(280px, calc\(100vw - 16px\)\);/s);
+    assert.match(PANEL_CSS, /\.quota-board__row-percent\[tabindex="0"\]\s*\{[^}]*cursor:\s*help;/s);
+});
+
+test('compiled title extras and panel wiring: portals, clean listeners, and summaries removed from panel body', () => {
+    const extrasJs = readFileSync(new URL('../dist-test/client/SectionTitleExtras.js', import.meta.url), 'utf8');
+    for (const required of [
+        'createPortal',
+        'FloatingPortal',
+        'autoUpdate',
+        'offset',
+        'flip',
+        'shift',
+        'data-session-panel-section',
+        'data-section-collapse',
+        'addEventListener',
+        'removeEventListener',
+        'cancelAnimationFrame',
+        'noopener noreferrer',
+    ]) {
+        assert.ok(extrasJs.includes(required), `compiled SectionTitleExtras must wire ${required}`);
+    }
+    assert.match(extrasJs, /role: "tooltip"/);
+    assert.match(extrasJs, /crossAxis: false/, 'cross-axis flip must not throw the tooltip out over the chat transcript');
+    assert.match(extrasJs, /\bsize\(\{/, 'size middleware bounds tooltip width and height');
+    assert.match(extrasJs, /window\.addEventListener\(['"]keydown['"], onKeyDown, true\)/, 'Escape listener runs in window capture phase so overlay panel dismissal yields');
+    assert.match(extrasJs, /window\.removeEventListener\(['"]keydown['"], onKeyDown, true\)/, 'capture listener removed with matching capture flag');
+    assert.match(extrasJs, /event\.defaultPrevented \|\| event\.isComposing/, 'already-handled or IME-composing Escape is left alone');
+    assert.match(extrasJs, /event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setOpen\(false\);/, 'Escape consumes the event before host overlay dismissal sees it');
+    assert.equal(extrasJs.includes('dangerouslySetInnerHTML'), false);
+    assert.equal(extrasJs.includes('innerHTML'), false);
+    assert.equal(extrasJs.includes('setAttribute'), false, 'never mutates host DOM attributes');
+    assert.equal(extrasJs.includes('classList.'), false, 'never mutates host DOM classes');
+
+    const panelJs = readFileSync(new URL('../dist-test/client/QuotaPanel.js', import.meta.url), 'utf8');
+    assert.match(panelJs, /githubLabel: t\(['"]section\.githubLink['"]\)/);
+    assert.equal(panelJs.includes('panel.noCredentialCount'), false, 'credential count summary moved out of QuotaPanel body');
+    assert.equal(panelJs.includes('panel.noApiCount'), false, 'no-API count summary moved out of QuotaPanel body');
 });
 
 test('v0.2.2: a qwenwork block lists multipliers in their own titled block (not as prices)', () => {
@@ -703,7 +971,7 @@ test('2×2: a window without a pace line falls back to the full scale on BOTH ax
     const usedFallback = block(provider([noReset]), READING('used', 'pace'));
     assert.match(usedFallback, /width:40%/);
     assert.equal(usedFallback.includes('data-testid="pace-marker"'), false);
-    assert.match(usedFallback, /No pace line for this window; showing the full-remaining view\./);
+    assert.match(rowPercentTooltipText(noReset, NOW, createTranslator('en'), READING('used', 'pace'), 'p') ?? '', /No pace line for this window; showing the full-remaining view\./);
 
     const leftFallback = block(provider([noReset]), READING('left', 'pace'));
     assert.match(leftFallback, /width:60%/);
@@ -886,7 +1154,7 @@ test('compact row CSS (narrow sidebar non-overflow structure): only reset text s
 
     // 必需间距的紧凑化。
     assert.match(PANEL_CSS, /\.quota-board__bar\s*\{[^}]*margin:\s*0 6px 4px 30px;/s);
-    assert.match(PANEL_CSS, /\.quota-board__provider \+ \.quota-board__provider\s*\{[^}]*margin-top:\s*1px;[^}]*padding-top:\s*1px;/s);
+    assert.match(PANEL_CSS, /\.quota-board__provider \+ \.quota-board__provider\s*\{\s*margin-top:\s*2px;/s);
 
     // 字号：同样的 xs-13 分栏、七个 xxs-12 块（原有五个加
     // 紧凑徽标及其 tooltip），只有 10px/9px 两条原始 font-size 规则。

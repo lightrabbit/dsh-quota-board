@@ -118,14 +118,15 @@ export const PANEL_CSS = String.raw`
   color: var(--dsw-alias-state-error-primary);
 }
 
-/* Provider groups are separated by the panel's own hairline ink, never a card. */
+/* 供应商块之间不画内部发丝线（发丝线只留给宿主的分栏边界，与子智能体/后台任务一致），
+   块间距由统一的相邻 margin-top 给出；flex column 让块底位置可预期。 */
 .quota-board__provider {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .quota-board__provider + .quota-board__provider {
-  margin-top: 1px;
-  padding-top: 1px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: 2px;
 }
 
 /* The trailing summary and caret must not steal the row's press area. */
@@ -297,7 +298,13 @@ export const PANEL_CSS = String.raw`
   word-break: break-word;
 }
 .quota-board__provider-error {
+  /* 末窗口 blocked 提示用的是 inline <span>，需显式 block 让上下 margin 生效。 */
+  display: block;
   color: var(--dsw-alias-state-warn-label);
+}
+.quota-board__row > .quota-board__provider-error {
+  /* blocked 尾注自身不留下方底边距，块间距统一由相邻供应商 margin-top 给出。 */
+  margin-bottom: 0;
 }
 .quota-board__provider-warning {
   color: var(--dsw-alias-state-warn-label);
@@ -314,6 +321,14 @@ export const PANEL_CSS = String.raw`
 }
 .quota-board__row-percent[data-over-pace="true"] {
   color: var(--dsw-alias-state-error-primary);
+}
+.quota-board__row-percent[tabindex="0"] {
+  cursor: help;
+}
+.quota-board__row-percent:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-radius: var(--dsw-radius-sm);
 }
 
 /* Rate rows are one 28px line: label and percent never shrink; the reset text
@@ -367,6 +382,11 @@ export const PANEL_CSS = String.raw`
   border-radius: 2px;
   background: var(--dsw-alias-border-l2);
   overflow: hidden;
+}
+/* 末行进度条底边距归零：块尾不再残留内部行距，供应商块外底边就是最后可见内容的底边，
+   因此上一家以进度条、余额还是折叠标题收尾，到下一家行盒的间距都严格等于 margin-top: 2px。 */
+.quota-board__bar--last {
+  margin-bottom: 0;
 }
 .quota-board__bar-fill {
   position: absolute;
@@ -424,10 +444,87 @@ export const PANEL_CSS = String.raw`
 .quota-board__rates {
   margin-top: 2px;
 }
+.quota-board__provider-body > :last-child {
+  /* 价格列表或尾注作为块尾时同样去掉底外边距，保证块间距只有一个来源。 */
+  margin-bottom: 0;
+}
+.quota-board__provider-body > .quota-board__rates:last-child .quota-board__pricing {
+  /* 倍率块内部的列表若作块尾，嵌套 ul 的底边距也不许穿透撑高块底。 */
+  margin-bottom: 0;
+}
 .quota-board__rates-title {
   display: block;
   margin: 0 0 2px 30px;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
+}
+
+/* 标题文字后的 GitHub 链接：portal 进本分栏 h2 作为其 flex 末子项，紧贴标题文字。
+   宿主 .headToggle::after 有一层覆盖整行的伪元素按压面，z-index:2 确保图标可点。 */
+.quota-board__github-link {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: 3px;
+  border-radius: var(--dsw-radius-sm);
+  /* 原版圆底图标用三级标签墨色（不抢标题主体文字），悬停再加深到 label-primary。 */
+  color: var(--dsw-alias-label-tertiary);
+  text-decoration: none;
+  cursor: pointer;
+}
+.quota-board__github-link:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.quota-board__github-link:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+/* 视觉尺寸不变，向外扩大隐形点击热区，降低点在边缘缝隙误触标题折叠的概率。 */
+.quota-board__github-link::before {
+  position: absolute;
+  inset: -4px -4px -4px -1px;
+  content: '';
+}
+.quota-board__github-icon {
+  display: block;
+  /* 12px 图标与标题文字字号一致，在 16px 链接盒里由 flex 居中；不加固定 px 垂直偏移。 */
+  width: 12px;
+  height: 12px;
+}
+
+/* 标题悬停 tooltip：复用徽标 tooltip 的主题浮层表面，盖在正文上时不拦截指针。 */
+.quota-board__title-tooltip {
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 10px;
+  pointer-events: none;
+}
+.quota-board__title-tooltip-item + .quota-board__title-tooltip-item {
+  margin-top: 6px;
+}
+.quota-board__title-tooltip-count {
+  color: var(--dsw-alias-label-primary);
+}
+.quota-board__title-tooltip-names {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 进度百分比自定义 tooltip：复用徽标浮层主题，宽度收在分栏内、按口径逐行排版。 */
+.quota-board__row-tooltip {
+  max-width: min(280px, calc(100vw - 16px));
+}
+.quota-board__row-tooltip-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.quota-board__row-tooltip-line + .quota-board__row-tooltip-line {
+  margin-top: 4px;
 }
 `;
