@@ -5,12 +5,12 @@
 [![npm](https://img.shields.io/npm/v/dsh-quota-board)](https://www.npmjs.com/package/dsh-quota-board)
 [![license](https://img.shields.io/npm/l/dsh-quota-board)](./LICENSE)
 [![node](https://img.shields.io/node/v/dsh-quota-board)](./package.json)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.4.0-blueviolet.svg)](./package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0-blueviolet.svg)](./package.json)
 [![GitHub stars](https://img.shields.io/github/stars/lightrabbit/dsh-quota-board?style=social)](https://github.com/lightrabbit/dsh-quota-board)
 
 **简体中文** · [English](./docs/README.en.md)
 
-> **English summary** — An all-provider quota and pace board for DeepSeek Harness. It adds a native **Quota** section to the Session panel with one bar per quota window and a **pace line** showing whether you are burning quota faster than time. Includes a read-only **`query_model_quota`** agent tool (pace budget, reset countdown, model pricing & multipliers, progressive disclosure), **15 built-in adapters** plus a public **`quotaAdapters`** Cordis contract, and a bundled **`quota-adapter-authoring`** skill that scaffolds, tests, and verifies external Host-only adapter plugins.
+> **English summary** — An all-provider quota and pace board for DeepSeek Harness. It adds a native **Quota** section to the Session panel with one bar per quota window and a **pace line** showing whether you are burning quota faster than time. Includes a read-only **`query_model_quota`** agent tool (pace budget, reset countdown, model pricing & multipliers, progressive disclosure), **15 built-in adapters** plus a public **`quotaAdapters`** Cordis contract, and a bundled **`quota-adapter-authoring`** skill — like DSH itself, it lets agents write and plug in their own adapter plugins.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/panel-preview-dark.png">
@@ -27,8 +27,8 @@
    大多数面板只告诉你「用了 68%」。Quota Board 多画一条**配速线**（窗口已过去的时间比例）：进度条填充冲过竖线就是**超配速**，插件立即**标红**提醒。除了默认的「用量 × 完整」视图，还能一键切换「用量 / 剩余 × 完整 / 配速」四种口径——配速口径直接按**配速预算**看余量，而不是干巴巴的总百分比。
 2. **不只给人看，agent 自己也会算预算**
    内置只读工具 **`query_model_quota`**：模型能直接查询剩余额度、配速预算、距重置倒计时、模型单价与套餐倍率，自己决定「现在该不该放开跑大任务」。采用**渐进式披露**：默认概览不带价格表，不浪费模型上下文；需要哪家价格再点名展开。
-3. **15 个内置适配器打底，新供应商不用等作者更新**
-   开箱覆盖 11 个供应商家族（13 个通用公开端点适配器 + QwenWork、Codex 两个可选连接器适配器）。还开放了 **`quotaAdapters` Cordis 服务与 `./contract` 公开类型**，并随包内置 **`quota-adapter-authoring` skill**：让 agent 按供应商接口规格生成独立的 Host-only 适配器插件，并用脚本离线跑测试与机械验证。
+3. **和 DSH 自身一样，agent 也能给它「写插件」**
+   DSH 的魅力在于用插件扩展自己、让 agent 自己写插件；Quota Board 把同一套自举能力内置进了面板：开箱即有 **15 个内置适配器覆盖 11 个供应商家族**，遇到还没支持的新供应商，**不用提 issue 等作者更新**——开放的 **`quotaAdapters` 热插拔服务**、**`dsh-quota-board/contract` 公开类型契约**，加上随包内置的 **`quota-adapter-authoring` skill**（自带脚手架与离线 `verify` 机械验证），可以让当前会话的 agent **现场给这个插件写一个外部 Host-only 适配器插件**，离线测试验证通过后装进看板就能跑；生成的插件也是标准 Cordis 插件，卸载即自动注销、无残留（已在隔离实例中真机验证过生成插件热加载激活与热卸载）。
 4. **对上游克制：为大规模安装设计**
    默认 **15 分钟固定低频兜底**（绝不按用量百分比自动加速），**只有正在调用某家模型时才加速刷新这一家**（60 秒节流 + 60 秒防抖，共享账户合并成一次读取）；前端只读宿主快照，走 **`ETag` 条件长轮询**，面板不动就不给上游发请求。单适配器默认 **45 秒看门狗**，一家卡住只标该行过期、保留上一轮正常数字，不拖垮整板。
 5. **诚实不编造，凭据零落盘，原生融入宿主**
@@ -43,7 +43,7 @@
 | 核心定位 | **实时额度与配速节奏**，人用 + agent 用 | 历史费用明细、趋势与热图 | DeepSeek 余额桌宠陪伴 | 多平台订阅登录与配额查看 |
 | 配速线 / 超配速标红 / 配速预算 | ✅ **核心特色**（4 种口径切换） | ❌ 侧重历史账单 | ❌ | ❌ |
 | agent 自助查询工具 | ✅ `query_model_quota`（价格渐进披露） | 未见内置 | ❌ | ❌ |
-| 开放适配器契约 + 脚手架 skill | ✅ `quotaAdapters` + `contract` + 内置 skill | 封闭适配器模板为主 | 不需要 | 只覆盖其订阅渠道 |
+| agent 能给插件写适配器插件（自举扩展） | ✅ **主打**：`quotaAdapters` 热插拔 + `contract` + 内置创作/验证 skill | 封闭适配器模板为主 | 不需要 | 只覆盖其订阅渠道 |
 | 历史费用曲线 / 日历热图 | ❌ **不做**（聚焦当下） | ✅ **强项** | 部分消耗明细 | ✅ |
 | 超额主动推送告警 | ❌ 用面板标红表达，不轰炸 | ✅ 预算提醒 | ✅ 余额提醒 | 部分 |
 | 多订阅账号切换 / OAuth 托管 | 不接管 OAuth 刷新（复用官方插件衔接） | 视插件而定 | — | ✅ **强项** |
@@ -52,7 +52,7 @@
 
 ## 30 秒安装
 
-**环境要求**：DSH `>=0.3.0-rc.4 <0.4.0`、Node `>=24 <25`。
+**环境要求**：DSH `>=0.3.0-rc.4 <0.5.0`（**同时兼容 DSH 0.3.0 与 0.4.0 系列**）、Node `>=24 <25`。
 
 **1. 安装**（npm 包内置构建产物，无构建步骤）：
 
@@ -60,7 +60,7 @@
 dsh plugin --profile web add dsh-quota-board
 ```
 
-- **指定版本安装**：`dsh plugin --profile web add dsh-quota-board@<版本号>`（如预发布版本 `dsh-quota-board@0.2.2-rc.5`）。
+- **指定版本安装**：`dsh plugin --profile web add dsh-quota-board@<版本号>`（如预发布版本 `dsh-quota-board@0.3.0-rc.1`）。
 - **插件商店 / 插件管理页安装**：也可以在 DSH 左侧 **插件** 面板里直接搜索 `dsh-quota-board`，点击安装并启用。
 - **为什么不用自己编译**：发布到 npm 的 `dsh-quota-board` 包已经内置了编译好的 Host 与 Client 产物（`dist/`）、内置 `skills/` 适配器编写资源和多语言词条，安装时直接解包使用——你的机器上**不需要**准备 `pnpm` 构建链、TypeScript 或 esbuild，也不需要像源码安装那样批准 `prepare` 构建脚本。
 

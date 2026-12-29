@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Quota Board",
-    "description": "All provider quotas on one panel, with a pace line that shows if you're burning too fast — plus an agent quota tool and peak-hour pricing."
+    "description": "All provider quotas on one panel with a pace line — and, just like DSH, an agent that can write new adapter plugins for it, with budget and pricing tools."
   }
 }

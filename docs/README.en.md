@@ -5,11 +5,11 @@
 [![npm](https://img.shields.io/npm/v/dsh-quota-board)](https://www.npmjs.com/package/dsh-quota-board)
 [![license](https://img.shields.io/npm/l/dsh-quota-board)](../LICENSE)
 [![node](https://img.shields.io/node/v/dsh-quota-board)](../package.json)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.4.0-blueviolet.svg)](../package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0-blueviolet.svg)](../package.json)
 
 [简体中文](../README.md) · **English**
 
-> An all-provider quota and pace board for DeepSeek Harness. It adds a native **Quota** section to the Session panel with one bar per quota window and a **pace line** comparing how much you've used against how much time has elapsed. Includes the read-only **`query_model_quota`** agent tool, **15 built-in adapters**, a public **`quotaAdapters`** Cordis contract, and a bundled **`quota-adapter-authoring`** skill.
+> An all-provider quota and pace board for DeepSeek Harness. It adds a native **Quota** section to the Session panel with one bar per quota window and a **pace line** comparing how much you've used against how much time has elapsed. Includes the read-only **`query_model_quota`** agent tool, **15 built-in adapters**, a public **`quotaAdapters`** Cordis contract, and a bundled **`quota-adapter-authoring`** skill — like DSH itself, agents can write and plug in their own adapter plugins for it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/panel-preview-dark.png">
@@ -26,8 +26,8 @@
    A static "68% used" doesn't tell you whether 68% is fine or alarming. The **pace line** marks how far through the window's time you are. When the bar overtakes the line (**over pace**), the row turns **red** — long before you hit 100%. Switch between four reading modes (**Usage / Remaining × Full / Pace**) to read remaining **pace budget** directly.
 2. **Built for agents, not just humans**
    The read-only **`query_model_quota`** tool lets an agent check quota, pace budget, time until reset, model pricing, and rate multipliers before planning a large task. **Progressive disclosure** keeps pricing tables out of the overview until requested, saving model context.
-3. **15 built-in adapters + open contract + bundled authoring skill**
-   Out of the box it covers 11 provider families (13 generic endpoint adapters plus optional QwenWork and Codex connector adapters). Need another provider? Register external Host-only adapters through the public **`quotaAdapters`** Cordis service and **`dsh-quota-board/contract`** types — or let an agent scaffold one with the bundled **`quota-adapter-authoring`** skill.
+3. **Like DSH itself, an agent can write plugins for this plugin**
+   DSH is extensible because agents can write plugins for it; Quota Board brings that same self-extension idea to quota tracking. Out of the box it covers 11 provider families (15 built-in adapters), but when a provider is missing you don't have to file an issue and wait: through the hot-pluggable **`quotaAdapters`** service, **`dsh-quota-board/contract`** types, and the bundled **`quota-adapter-authoring`** skill (with offline `verify-adapter` checks), **the agent in your current session can write an external Host-only adapter plugin for this plugin**, test it offline, and plug it into the board. Unloading removes it cleanly with no leftovers (verified end-to-end in an isolated DSH instance).
 4. **Upstream-friendly by design**
    Default **15-minute fixed fallback polling** (never accelerates with usage percentage). **Activity-driven refresh** only queries a provider while you're actively using its model (60s throttle + 60s debounce, shared accounts merged via `rowGroup`). The UI reads host snapshots via **`ETag` conditional long-polling**, and a **45s per-adapter watchdog** isolates slow or failing providers so one bad row never freezes the board.
 5. **Honest data, zero credential persistence, native DSH UI**
@@ -40,7 +40,7 @@
 | Focus | **Live quota & pace** for humans and agents | Historical spend & heatmaps | Desktop pet for one provider | Multi-account OAuth & switching |
 | Pace line / over-pace highlight / pace budget | ✅ **Core feature** (4 modes) | ❌ | ❌ | ❌ |
 | Agent self-service quota tool | ✅ `query_model_quota` (progressive pricing) | Not built in | ❌ | ❌ |
-| Open adapter contract + authoring skill | ✅ `quotaAdapters` + `contract` + bundled skill | Mostly closed templates | N/A | Channel-specific |
+| Agent can write adapter plugins for it | ✅ **Flagship**: hot-pluggable `quotaAdapters` + `contract` + bundled skill | Mostly closed templates | N/A | Channel-specific |
 | Historical cost curves / heatmaps | ❌ **Not built** (focused scope) | ✅ **Strength** | Partial | ✅ |
 | Proactive budget push alerts | ❌ Uses row highlighting instead | ✅ | ✅ | Partial |
 
@@ -48,7 +48,7 @@
 
 ## Installation (30 seconds)
 
-**Requirements**: DSH `>=0.3.0-rc.4 <0.4.0` and Node `>=24 <25`.
+**Requirements**: DSH `>=0.3.0-rc.4 <0.5.0` (**compatible with both DSH 0.3.0 and 0.4.0**) and Node `>=24 <25`.
 
 **1. Install** (the npm package ships prebuilt artifacts — zero build step):
 
@@ -56,7 +56,7 @@
 dsh plugin --profile web add dsh-quota-board
 ```
 
-- **Pin a version**: `dsh plugin --profile web add dsh-quota-board@<version>` (e.g. a prerelease like `dsh-quota-board@0.2.2-rc.5`).
+- **Pin a version**: `dsh plugin --profile web add dsh-quota-board@<version>` (e.g. a prerelease like `dsh-quota-board@0.3.0-rc.1`).
 - **Plugins UI**: you can also search `dsh-quota-board` directly in DSH's left sidebar **Plugins** page and click Install.
 - **Why no local toolchain is needed**: the published npm package already includes compiled Host and Client bundles (`dist/`), the bundled `skills/` resources, and locale files. You do **not** need TypeScript, esbuild, or pnpm build approvals on your machine.
 
