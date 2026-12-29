@@ -13,7 +13,7 @@
 - **必须用简体中文**：格式 `type(scope): 中文描述`，`type` 与 `scope` 保留英文，例如 `fix(tool): 修正无凭据时的错误提示`、`docs(agents): 补充开发约定`。
 - 正文也用中文，可夹代码标识符、路径、协议字段原文；多行正文用 `-` 列表，写清「改了什么 / 为什么 / 怎么验证」，不只留一行标题。
 - 只 `git add` 本次修改的**显式文件列表**（禁止 `git add -A` / `git add .`），提交前核对 `git status --short`，不裹挟他人或无关改动。
-- 包已公开发布到 npm（`publishConfig.access: public`），正式发版走 `.github/workflows/release.yml`（签名 tag → `npm-publish` 环境人工审批 → npm Trusted Publisher OIDC `--provenance`），流程见 `docs/RELEASING.md`。日常正式发版用 `pnpm run release:prepare -- <版本>` 本地生成签名 release 提交与 tag，**禁止在开发机手工 `npm publish` 正式版**（初始建包手动首发除外）。
+- 包已公开发布到 npm（`publishConfig.access: public`），正式发版走 `.github/workflows/release.yml`（签名 tag → `npm-publish` 环境人工审批 → `npm stage publish` 送入暂存区 → 维护者本人在 npm Staged Packages 手动选择并 2FA 批准上架），流程见 `docs/RELEASING.md`。日常正式发版用 `pnpm run release:prepare -- <版本>` 本地生成签名 release 提交与 tag，**禁止在开发机手工 `npm publish` 正式版**（初始建包手动首发除外）。
 - **任何后续版本号变更（含运行 `release:prepare`）、`git push`、git tag 创建/推送，都必须先取得用户单独明确要求**；`release:prepare` 只在本地产出，严禁 agent 擅自推送 tag 触发发布流水线或跳过审批。
 
 ## 语言与文案
