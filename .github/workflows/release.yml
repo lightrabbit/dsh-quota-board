@@ -42,6 +42,8 @@ jobs:
           node-version: 24
       - run: npm install --global pnpm@11.28.5
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      # 全新 checkout 无 dist/，--ignore-scripts 跳过了 prepare；先构建让自引用 d.ts 在 verify:check 前就绪。
+      - run: pnpm run build
       - name: 全套验证后生成不可变候选包并实包校验
         id: candidate
         run: |

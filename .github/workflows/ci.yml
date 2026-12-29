@@ -26,5 +26,8 @@ jobs:
       # 随后由 verify 统一执行 check + lint + build + test + verify:pack。
       - run: npm install --global pnpm@11.28.5
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      # 全新 checkout 没有 dist/，而自引用 dsh-quota-board/contract 的类型指向 dist/*.d.ts；
+      # 安装阶段 --ignore-scripts 跳过了 prepare，须在 tsc --noEmit（verify 首步）前先构建一次。
+      - run: pnpm run build
       - run: pnpm run verify
       - run: pnpm run release:verify
