@@ -70,14 +70,15 @@ function hostContext(routes, table) {
 }
 
 /**
- * 停机并清理临时快照目录：dispose() 只停调度、不等待已入队的串行落盘（fsync + rename）完成；
- * 先让一个宏任务周期内所有已解析探测的回调完成入队，再排空 persistQueue，避免 rm 与写入并发导致 ENOTEMPTY。
+ * 停机并清理临时快照目录：dispose() 只停调度、不等待已入队的串行落盘（fsync + rename）完成。
+ * 先给一个宏任务周期让已解析回调入队，再有界等待 persistQueue（上限 50ms，防持久化变异体挂死测试），
+ * 最后交给 fs.rm 对 ENOTEMPTY/EBUSY 的重试删除目录，兼顾正常慢 fsync 与变异体永不完成两种场景。
  */
 async function cleanupService(service, dir) {
     service.dispose();
     await new Promise(resolve => setImmediate(resolve));
-    await service.persistQueue;
-    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+    await Promise.race([service.persistQueue, sleep(50)]);
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
 }
 
 async function withTempService(routes, table, options, run) {

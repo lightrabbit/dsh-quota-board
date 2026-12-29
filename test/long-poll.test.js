@@ -81,10 +81,10 @@ async function withService(run) {
     }
     finally {
         service.dispose();
-        // 先排空串行落盘队列再删临时目录，避免并发写入触发 ENOTEMPTY。
+        // 有界等待串行落盘队列（防持久化变异体挂死），再以 fs.rm 重试删除临时目录消除 ENOTEMPTY。
         await new Promise(resolve => setImmediate(resolve));
-        await service.persistQueue;
-        await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+        await Promise.race([service.persistQueue, new Promise(resolve => setTimeout(resolve, 50))]);
+        await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
     }
 }
 
