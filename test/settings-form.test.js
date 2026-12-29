@@ -129,5 +129,33 @@ test('settings locale strings resolve ranges and defaults in zh and en', () => {
         assert.ok(hint.includes('900'), `poll hint interpolates default in ${locale}`);
         assert.ok(t('settings.save').length > 0);
         assert.notEqual(t('settings.title'), 'settings.title', `settings.title translated in ${locale}`);
+        assert.notEqual(t('settings.showGithubLink'), 'settings.showGithubLink');
+        assert.notEqual(t('settings.showGithubLinkHint'), 'settings.showGithubLinkHint');
+        assert.ok(t('settings.showGithubLink').includes('GitHub'), `showGithubLink label names GitHub in ${locale}`);
     }
+    assert.equal(createTranslator('zh')('settings.showGithubLink'), '显示标题 GitHub 图标');
+    assert.equal(createTranslator('en')('settings.showGithubLink'), 'Show GitHub icon in title');
+    assert.ok(createTranslator('zh')('settings.showGithubLinkHint').includes('无需保存'));
+    assert.ok(createTranslator('en')('settings.showGithubLinkHint').includes('without Save'));
+});
+
+test('GitHub title icon switch is wired as an immediate local-preference switch above the staged SettingsForm', () => {
+    const settingsJs = readFileSync(new URL('../dist-test/client/QuotaSettings.js', import.meta.url), 'utf8');
+    assert.ok(settingsJs.includes('"data-pref": "show-github-link"'), 'switch row carries stable data-pref marker');
+    assert.match(
+        settingsJs,
+        /_jsx\(Switch, \{ checked: show, onChange: \(next\) => \{ props\.setShowGithubLink\(next\); \}, label: label \}\)/,
+        'Switch checked follows live show value and onChange delegates to setShowGithubLink (no Save needed)',
+    );
+    assert.match(settingsJs, /showGithubLink: pref/, 'hooks compartment exposes showGithubLink store for useShowGithubLink');
+    assert.match(settingsJs, /setShowGithubLink: \(show\) => \{ pref\.setShow\(show\); \}/, 'inject exposes setShowGithubLink delegating to shared preference store');
+    assert.match(
+        settingsJs,
+        /props\.useShowGithubLink !== undefined && props\.setShowGithubLink !== undefined \? \(_jsx\(GithubLinkPreferenceSwitch,/,
+        'page renders the local preference switch when injected',
+    );
+    assert.ok(
+        settingsJs.indexOf('_jsx(GithubLinkPreferenceSwitch, {') < settingsJs.lastIndexOf('_jsxs(SettingsForm,'),
+        'local preference switch renders above SettingsForm so it is independent of form save/discard',
+    );
 });

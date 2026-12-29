@@ -49,6 +49,8 @@ const SCALE_NEXT_KEYS = { full: 'panel.switchToPace', pace: 'panel.switchToFull'
 export interface QuotaPanelProps {
     store: QuotaStore;
     storage?: ClientStorage;
+    /** 是否在标题旁显示 GitHub 仓库图标（来自设置项 `showGithubLink` 的热同步值，默认显示）。 */
+    showGithubLink?: boolean;
 }
 
 function formatSecondsAgo(seconds: number, t: Translator): string {
@@ -57,7 +59,7 @@ function formatSecondsAgo(seconds: number, t: Translator): string {
 }
 
 /** Session 面板分栏的主体。 */
-export function QuotaPanel({ store, storage }: QuotaPanelProps) {
+export function QuotaPanel({ store, storage, showGithubLink = true }: QuotaPanelProps) {
     const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
     const t = useMemo(() => createTranslator(state.locale), [state.locale]);
     const [nowMs, setNowMs] = useState(() => Date.now());
@@ -127,7 +129,14 @@ export function QuotaPanel({ store, storage }: QuotaPanelProps) {
         && state.error === undefined;
     // SectionTitleExtras 只返回 portal，不产生 slot 内占位 DOM；
     // 因此空看板返回它时主体仍为空，宿主照常隐藏整个空分栏。
-    const titleExtras = <SectionTitleExtras githubLabel={t('section.githubLink')} items={summaryItems} />;
+    const titleExtras = (
+        <SectionTitleExtras
+            githubLabel={t('section.githubLink')}
+            githubHint={t('section.githubHideHint')}
+            items={summaryItems}
+            showGithubLink={showGithubLink}
+        />
+    );
     // 既没有供应商也没有失败的看板无话可说，不在 slot 里渲染主体。
     if (providers.length === 0 && state.phase !== 'loading' && state.error === undefined) return titleExtras;
 

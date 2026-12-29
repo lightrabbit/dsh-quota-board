@@ -141,9 +141,8 @@ export const PANEL_CSS = String.raw`
   align-items: center;
   justify-content: center;
   width: 16px;
+  height: 16px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
-  line-height: 1;
 }
 .quota-board__provider-name {
   flex: 0 1 auto;
@@ -512,6 +511,20 @@ export const PANEL_CSS = String.raw`
 }
 .quota-board__title-tooltip-names {
   margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* GitHub 图标自定义 tooltip：链接说明主行 + 设置关闭引导副行，样式沿用主题浮层。 */
+.quota-board__github-tooltip {
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 8px 10px;
+}
+.quota-board__github-tooltip-label {
+  color: var(--dsw-alias-label-primary);
+}
+.quota-board__github-tooltip-hint {
+  margin-top: 4px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }

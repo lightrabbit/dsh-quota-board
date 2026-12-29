@@ -12,12 +12,14 @@
  * @module dsh-quota-board/client/main
  */
 
+import { useSyncExternalStore } from 'react';
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-locale/client';
 import { QuotaPanel } from './QuotaPanel.js';
 import { createTranslator, en, pickLocale, zh } from './messages.js';
 import type { ClientStorage } from './panel-prefs.js';
 import { createQuotaStore } from './store.js';
+import { createShowGithubLinkPreference, SHOW_GITHUB_LINK_STORAGE_KEY } from './panel-prefs.js';
 import type { QuotaSettingsHost } from './QuotaSettings.js';
 
 /**
@@ -100,12 +102,32 @@ export function apply(ctx: Context): void {
     // 这样首次打开时已有的就是 host 快照，而不是空分栏。
     store.start();
 
-    const Section = () => (
-        <QuotaPanel
-            store={store}
-            {...(storage !== undefined ? { storage } : {})}
-        />
-    );
+    // 标题 GitHub 图标显隐是本浏览器内的外观偏好（localStorage，与读数口径/折叠同列）：
+    // 面板与设置卡片共享同一偏好实例，设置里点击开关立即显隐，无需 Host 配置写入或保存表单。
+    const githubLinkPref = createShowGithubLinkPreference(storage);
+    ctx.effect(() => {
+        if (typeof window === 'undefined') return () => undefined;
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === SHOW_GITHUB_LINK_STORAGE_KEY) githubLinkPref.refresh();
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, 'quota-board: github link preference storage sync');
+
+    const Section = () => {
+        const showGithubLink = useSyncExternalStore(
+            githubLinkPref.subscribe,
+            githubLinkPref.getSnapshot,
+            githubLinkPref.getSnapshot,
+        );
+        return (
+            <QuotaPanel
+                store={store}
+                showGithubLink={showGithubLink}
+                {...(storage !== undefined ? { storage } : {})}
+            />
+        );
+    };
 
     // label 是函数，这样活动 locale 变化时
     // Session 面板会重新解析分栏标题。
@@ -133,7 +155,7 @@ export function apply(ctx: Context): void {
                         if (disposed) return;
                         const settingsLabel = (): string =>
                             createTranslator(pickLocale(client.locale.getSnapshot().active))('settings.title');
-                        registerQuotaSettings(inner as unknown as QuotaSettingsHost, LOCALE_NAMESPACE, settingsLabel);
+                        registerQuotaSettings(inner as unknown as QuotaSettingsHost, LOCALE_NAMESPACE, settingsLabel, githubLinkPref);
                     })
                     .catch(() => undefined);
                 return () => { disposed = true; };

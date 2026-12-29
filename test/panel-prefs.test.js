@@ -9,20 +9,26 @@ import {
     COLLAPSE_STORAGE_KEY,
     DEFAULT_DISPLAY_MODE,
     DEFAULT_RESET_TIME_MODE,
+    DEFAULT_SHOW_GITHUB_LINK,
     DISPLAY_MODE_STORAGE_KEY,
     RESET_TIME_MODE_STORAGE_KEY,
+    SHOW_GITHUB_LINK_STORAGE_KEY,
+    createShowGithubLinkPreference,
     flipAxis,
     flipResetTimeMode,
     flipScale,
     parseCollapsed,
     parseDisplayMode,
     parseResetTimeMode,
+    parseShowGithubLink,
     readStoredCollapse,
     readStoredDisplayMode,
     readStoredResetTimeMode,
+    readStoredShowGithubLink,
     writeStoredCollapse,
     writeStoredDisplayMode,
     writeStoredResetTimeMode,
+    writeStoredShowGithubLink,
 } from '../dist-test/client/panel-prefs.js';
 
 /** 一个内存中的 storage 替身。 */
@@ -40,6 +46,7 @@ test('prefs: all storage keys carry a version suffix', () => {
     assert.equal(DISPLAY_MODE_STORAGE_KEY, 'dsh-quota-board.display-mode.v1');
     assert.equal(COLLAPSE_STORAGE_KEY, 'dsh-quota-board.collapse.v1');
     assert.equal(RESET_TIME_MODE_STORAGE_KEY, 'dsh-quota-board.reset-time-mode.v1');
+    assert.equal(SHOW_GITHUB_LINK_STORAGE_KEY, 'dsh-quota-board.show-github-link.v1');
 });
 
 test('display mode: a reading is an axis × scale pair; the default is used/full', () => {
@@ -204,4 +211,85 @@ test('reset-time mode: round trip, junk fallback and throwing storage faces', ()
     };
     assert.doesNotThrow(() => writeStoredResetTimeMode(hostile, 'relative'));
     assert.doesNotThrow(() => writeStoredResetTimeMode(undefined, 'relative'));
+});
+
+test('GitHub title icon preference: strict boolean parse, lenient storage read, default shown', () => {
+    assert.equal(DEFAULT_SHOW_GITHUB_LINK, true);
+    assert.equal(parseShowGithubLink(true), true);
+    assert.equal(parseShowGithubLink(false), false);
+    for (const junk of ['false', 'true', 0, 1, null, undefined, {}, [], 'yes']) {
+        assert.equal(parseShowGithubLink(junk), undefined, `non-boolean ${String(junk)} rejected`);
+    }
+
+    const storage = memoryStorage();
+    assert.equal(readStoredShowGithubLink(storage), true, 'unset defaults to shown');
+    assert.equal(readStoredShowGithubLink(undefined), true);
+
+    writeStoredShowGithubLink(storage, false);
+    assert.equal(storage.getItem(SHOW_GITHUB_LINK_STORAGE_KEY), 'false');
+    assert.equal(readStoredShowGithubLink(storage), false);
+    writeStoredShowGithubLink(storage, true);
+    assert.equal(readStoredShowGithubLink(storage), true);
+
+    for (const raw of ['{oops', '', '""', '0', '1', 'null', '"false"', '[]', '{}', '[false]']) {
+        storage.setItem(SHOW_GITHUB_LINK_STORAGE_KEY, raw);
+        assert.equal(readStoredShowGithubLink(storage), true, `corrupt/non-boolean raw=${raw} falls back to shown`);
+    }
+
+    const throwingGet = {
+        getItem() { throw new Error('denied'); },
+        setItem() {},
+        removeItem() {},
+    };
+    assert.equal(readStoredShowGithubLink(throwingGet), true);
+    const hostile = {
+        getItem: () => null,
+        setItem() { throw new Error('quota exceeded'); },
+        removeItem() {},
+    };
+    assert.doesNotThrow(() => writeStoredShowGithubLink(hostile, false));
+    assert.doesNotThrow(() => writeStoredShowGithubLink(undefined, false));
+});
+
+test('GitHub title icon preference store: shared live updates, persistence, dedupe, unsubscribe and refresh', () => {
+    const storage = memoryStorage({ [SHOW_GITHUB_LINK_STORAGE_KEY]: 'false' });
+    const pref = createShowGithubLinkPreference(storage);
+    assert.equal(pref.getSnapshot(), false, 'initial value comes from stored preference');
+
+    let firstCount = 0;
+    let secondCount = 0;
+    const offFirst = pref.subscribe(() => { firstCount += 1; });
+    pref.subscribe(() => { secondCount += 1; });
+
+    pref.setShow(false);
+    assert.equal(firstCount, 0, 'setting the same value does not re-notify');
+    assert.equal(secondCount, 0);
+
+    pref.setShow(true);
+    assert.equal(pref.getSnapshot(), true);
+    assert.equal(firstCount, 1);
+    assert.equal(secondCount, 1);
+    assert.equal(storage.getItem(SHOW_GITHUB_LINK_STORAGE_KEY), 'true', 'setShow persists to localStorage');
+    assert.equal(createShowGithubLinkPreference(storage).getSnapshot(), true, 'a fresh consumer on same storage sees persisted value');
+
+    offFirst();
+    pref.setShow(false);
+    assert.equal(pref.getSnapshot(), false);
+    assert.equal(firstCount, 1, 'unsubscribed listener is not called');
+    assert.equal(secondCount, 2);
+
+    // 模拟另一个标签页直接改写 localStorage：refresh 后本标签页同步。
+    storage.setItem(SHOW_GITHUB_LINK_STORAGE_KEY, 'true');
+    assert.equal(pref.getSnapshot(), false, 'external write does not change snapshot until refresh');
+    pref.refresh();
+    assert.equal(pref.getSnapshot(), true);
+    assert.equal(secondCount, 3, 'refresh notifies when external value differs');
+    pref.refresh();
+    assert.equal(secondCount, 3, 'refresh on unchanged storage stays silent');
+
+    // 无存储环境（隐私模式）仍在内存中正常切换。
+    const memoryOnly = createShowGithubLinkPreference(undefined);
+    assert.equal(memoryOnly.getSnapshot(), true);
+    memoryOnly.setShow(false);
+    assert.equal(memoryOnly.getSnapshot(), false);
 });

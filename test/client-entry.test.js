@@ -5,6 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -76,6 +77,26 @@ test('client entry: the board is read as soon as the client half loads', async (
     finally {
         globalThis.fetch = originalFetch;
     }
+});
+
+test('client entry: applies cleanly without window and wires localStorage-backed showGithubLink to panel and settings', () => {
+    const { ctx, disposers, registrations } = clientContext();
+    apply(ctx);
+    try {
+        assert.equal(typeof registrations[0].component, 'function');
+        assert.equal(typeof window, 'undefined', 'Node test has no window so storage sync listener safely no-ops');
+    }
+    finally {
+        for (const dispose of disposers) dispose();
+    }
+
+    const mainJs = readFileSync(new URL('../dist-test/client/main.js', import.meta.url), 'utf8');
+    assert.match(mainJs, /createShowGithubLinkPreference\(storage\)/, 'shared preference store created from browser storage');
+    assert.match(mainJs, /useSyncExternalStore\(githubLinkPref\.subscribe, githubLinkPref\.getSnapshot, githubLinkPref\.getSnapshot\)/, 'Section subscribes to shared preference');
+    assert.match(mainJs, /showGithubLink: showGithubLink/, 'Section passes live showGithubLink into QuotaPanel');
+    assert.match(mainJs, /registerQuotaSettings\(inner, LOCALE_NAMESPACE, settingsLabel, githubLinkPref\)/, 'same preference instance is passed to settings card');
+    assert.match(mainJs, /window\.addEventListener\(['"]storage['"], onStorage\)/, 'cross-tab storage listener attached');
+    assert.match(mainJs, /window\.removeEventListener\(['"]storage['"], onStorage\)/, 'cross-tab storage listener removed on dispose');
 });
 
 test('client entry: the section label follows the active locale', () => {

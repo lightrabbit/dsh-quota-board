@@ -175,6 +175,8 @@ dsh plugin --profile web add dsh-quota-board
 | `activityThrottleSec` | `60` | 1–300 秒 | 同一供应商活跃期间两次节流探测的最小间隔：首次触发立即查一次，之后按此间隔限频 |
 | `activityDebounceSec` | `60` | 0–300 秒 | 模型活动停止后保持安静多久再补一次收尾探测（拿到本次扣费后的最新额度） |
 
+标题旁的 GitHub 小图标显隐是**当前浏览器本地偏好**（`localStorage`）：在设置卡表单上方的 **「显示标题 GitHub 图标」** 开关点击即生效、无需点「保存」，重开浏览器保持选择（默认显示）。悬停该图标也会弹出两行自定义提示，在链接说明下方给出这个关闭入口。
+
 **一次模型调用时实际发生什么**：流开始与流结束/中止都会发活动信号给对应供应商（共享账户 `rowGroup` 算同一组）。默认参数下，活跃期最多 **1 次/分钟** 定向探测，流结束静默后再补最多 1 次收尾；无适配器、无额度接口的路由直接忽略。若某次读取失败，该行保留上一轮数字与原始 `fetchedAtMs` 并标记过期，不做高频退避重试。
 
 ---
@@ -317,7 +319,7 @@ pnpm run verify:mutants # 变异守护：故意改坏产物验证测试能抓红
 
 [MIT](https://github.com/lightrabbit/dsh-quota-board/blob/master/LICENSE)
 
-标题栏 GitHub 链接图标采用 simple-icons（CC0）原版 GitHub 标识（实心圆底 + 内部镂空猫形，`12×12`）。
+标题栏 GitHub 链接图标采用 simple-icons（CC0）原版 GitHub 标识（实心圆底 + 内部镂空猫形，`12×12`），可在插件设置中关闭显示。
 
 ---
 

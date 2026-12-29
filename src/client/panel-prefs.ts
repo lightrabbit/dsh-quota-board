@@ -1,6 +1,6 @@
 /**
- * 面板偏好：显示模式、重置时刻模式
- * 与各供应商的折叠状态。
+ * 面板偏好：显示模式、重置时刻模式、各供应商的折叠状态
+ * 与标题 GitHub 图标显隐。
  *
  * 所有偏好都持久化在 `localStorage`，只有一条宽容的读取规则：
  * 不可用的 JSON 或不可用的存储接口一律读作「未设置」，写入失败
@@ -39,10 +39,14 @@ export const DISPLAY_MODE_STORAGE_KEY = 'dsh-quota-board.display-mode.v1';
 export const COLLAPSE_STORAGE_KEY = 'dsh-quota-board.collapse.v1';
 /** 重置时刻显示模式（绝对 vs 相对）的存储 key。 */
 export const RESET_TIME_MODE_STORAGE_KEY = 'dsh-quota-board.reset-time-mode.v1';
+/** 标题 GitHub 图标显隐偏好的存储 key。 */
+export const SHOW_GITHUB_LINK_STORAGE_KEY = 'dsh-quota-board.show-github-link.v1';
 /** 默认读数：已消耗额度对照已过时间。 */
 export const DEFAULT_DISPLAY_MODE: DisplayMode = DEFAULT_ROW_READING;
 /** 默认的重置时刻显示：行上显示绝对的短时刻。 */
 export const DEFAULT_RESET_TIME_MODE: ResetTimeMode = 'absolute';
+/** 默认标题旁显示 GitHub 仓库图标。 */
+export const DEFAULT_SHOW_GITHUB_LINK = true;
 
 /** 限额窗口行如何渲染其重置时刻。 */
 export type ResetTimeMode = 'absolute' | 'relative';
@@ -196,4 +200,86 @@ export function writeStoredCollapse(storage: ClientStorage | undefined, collapse
     catch {
     // 存储失败按设计保持静默。
     }
+}
+
+/** 把不可信值严格收窄为布尔开关值。 */
+export function parseShowGithubLink(value: unknown): boolean | undefined {
+    return typeof value === 'boolean' ? value : undefined;
+}
+
+/** 读取持久化的标题 GitHub 图标显隐；缺失、无效或存储抛错 ⇒ 默认显示。 */
+export function readStoredShowGithubLink(storage: ClientStorage | undefined): boolean {
+    if (storage === undefined) return DEFAULT_SHOW_GITHUB_LINK;
+    let raw: string | null;
+    try {
+        raw = storage.getItem(SHOW_GITHUB_LINK_STORAGE_KEY);
+    }
+    catch {
+        return DEFAULT_SHOW_GITHUB_LINK;
+    }
+    if (raw === null) return DEFAULT_SHOW_GITHUB_LINK;
+    try {
+        return parseShowGithubLink(JSON.parse(raw)) ?? DEFAULT_SHOW_GITHUB_LINK;
+    }
+    catch {
+        return DEFAULT_SHOW_GITHUB_LINK;
+    }
+}
+
+/** 持久化标题 GitHub 图标显隐，静默吞掉存储失败。 */
+export function writeStoredShowGithubLink(storage: ClientStorage | undefined, show: boolean): void {
+    if (storage === undefined) return;
+    try {
+        storage.setItem(SHOW_GITHUB_LINK_STORAGE_KEY, JSON.stringify(show));
+    }
+    catch {
+        // 存储失败按设计保持静默。
+    }
+}
+
+/** 标题 GitHub 图标偏好的可订阅快照源（供面板 `useSyncExternalStore` 与设置卡片 hook 共用）。 */
+export interface ShowGithubLinkPreference {
+    getSnapshot(): boolean;
+    subscribe(listener: () => void): () => void;
+    /** 切换图标显隐：立即更新内存、持久化并在值变化时通知全部订阅者。 */
+    setShow(show: boolean): void;
+    /** 从存储重新读取（供跨标签页 `storage` 事件同步外部修改）。 */
+    refresh(): void;
+}
+
+/**
+ * 创建标题 GitHub 图标显隐的共享偏好实例：会话分栏标题与插件设置卡片
+ * 订阅同一个实例，因此设置开关一点击就能实时显隐标题图标，无需重挂载或保存表单。
+ *
+ * @param storage 持久化存储（隐私模式下可为 `undefined`，此时仅在内存生效）。
+ * @param initial 初始值（缺省从 `storage` 读取）。
+ * @returns 满足 `getSnapshot`/`subscribe` 契约的偏好源。
+ */
+export function createShowGithubLinkPreference(
+    storage: ClientStorage | undefined,
+    initial: boolean = readStoredShowGithubLink(storage),
+): ShowGithubLinkPreference {
+    let current = initial;
+    const listeners = new Set<() => void>();
+    const update = (next: boolean) => {
+        if (next === current) return;
+        current = next;
+        for (const listener of listeners) listener();
+    };
+    return {
+        getSnapshot: () => current,
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+        setShow(show) {
+            writeStoredShowGithubLink(storage, show);
+            update(show);
+        },
+        refresh() {
+            update(readStoredShowGithubLink(storage));
+        },
+    };
 }

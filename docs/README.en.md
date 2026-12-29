@@ -117,6 +117,8 @@ All fields are `volatile` and take effect immediately on save (no restart requir
 | `activityThrottleSec` | `60` | 1–300s | Minimum interval between throttled probes while a provider is active |
 | `activityDebounceSec` | `60` | 0–300s | Quiet delay after activity stops before one trailing probe to capture final billing |
 
+The title-bar GitHub icon is a per-browser `localStorage` preference: toggle **Show GitHub icon in title** above the settings form — it applies on click without Save and survives reloads (default on). Hovering the icon also shows a two-line tooltip pointing to that switch below the link label.
+
 ---
 
 ## Supported providers & optional connectors
@@ -218,7 +220,7 @@ pnpm run verify:mutants  # serial mutation guard
 
 [MIT](../LICENSE)
 
-The title-bar GitHub link icon uses the original GitHub mark from simple-icons (CC0: solid circle with cutout cat) at 12×12px.
+The title-bar GitHub link icon uses the original GitHub mark from simple-icons (CC0: solid circle with cutout cat), and can be hidden in plugin settings.
 
 ---
 

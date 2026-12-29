@@ -10,6 +10,7 @@
 export const en: Record<string, string> = {
     'section.title': 'Quota panel',
     'section.githubLink': 'View dsh-quota-board on GitHub',
+    'section.githubHideHint': 'You can turn this icon off in Plugins → Quota panel settings',
     'panel.loading': 'Loading quota…',
     'panel.error': 'Could not load quota: {message}',
     'panel.refresh': 'Refresh',
@@ -60,6 +61,8 @@ export const en: Record<string, string> = {
     'settings.enabledHint': 'Off pauses background full-board polls and activity-driven refreshes. Turning it back on resumes without a restart.',
     'settings.activityRefresh': 'Refresh active provider on model use',
     'settings.activityRefreshHint': 'When a model call uses a provider, refresh only that provider row (shared account groups coalesce into one read) with throttle and quiet-delay limits below.',
+    'settings.showGithubLink': 'Show GitHub icon in title',
+    'settings.showGithubLinkHint': 'Show the repository link icon next to the Quota panel title in this browser. Turn off to hide it immediately (title hover summary stays); applies on click without Save.',
     'settings.pollIntervalSec.label': 'Background full-board interval (seconds)',
     'settings.pollIntervalSec.hint': 'Fixed interval between full-board background probes (range {min}–{max}s, default {default}s = 15 min). A change takes effect on the next scheduled cycle.',
     'settings.activityThrottleSec.label': 'Activity throttle interval (seconds)',
@@ -79,6 +82,7 @@ export const en: Record<string, string> = {
 export const zh: Record<string, string> = {
     'section.title': '额度面板',
     'section.githubLink': '在 GitHub 查看 dsh-quota-board',
+    'section.githubHideHint': '可在「插件 → 额度面板」设置中关闭此图标',
     'panel.loading': '正在读取额度…',
     'panel.error': '读取额度失败：{message}',
     'panel.refresh': '刷新',
@@ -129,6 +133,8 @@ export const zh: Record<string, string> = {
     'settings.enabledHint': '关闭后暂停后台全量轮询与模型活动刷新；重新开启免重启恢复。',
     'settings.activityRefresh': '模型调用时定向刷新对应供应商',
     'settings.activityRefreshHint': '某供应商发生模型调用时，只刷新该供应商行（共享账户合并组算一次），按下方节流与防抖间隔限制频率，不扫全板。',
+    'settings.showGithubLink': '显示标题 GitHub 图标',
+    'settings.showGithubLinkHint': '在当前浏览器中显示「额度面板」标题旁的 GitHub 图标；关闭后立即隐藏（标题悬停汇总不受影响），点击即生效、无需保存。',
     'settings.pollIntervalSec.label': '后台全量兜底间隔（秒）',
     'settings.pollIntervalSec.hint': '两次全量后台探测之间的固定间隔（{min}–{max} 秒，默认 {default} 秒 = 15 分钟）。修改从下一轮后台定时器起生效。',
     'settings.activityThrottleSec.label': '活动节流间隔（秒）',

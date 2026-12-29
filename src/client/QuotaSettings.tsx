@@ -7,6 +7,8 @@
  * - 全部字段在 Host 侧都是 `volatile()`，保存后通过 `loader/volatile-update` 热生效、免重启；
  * - 支持单字段「恢复默认」（清空用户覆盖）与顶部「恢复/取消暂存」（`SettingsForm` 自带）；
  * - 表单数据来自共享 `configForms.get('quota-board')`，与 `settings.describe()` 的命名空间一致。
+ * - 标题 GitHub 图标显隐是纯浏览器外观偏好，走 `localStorage` 共享偏好实例（`panel-prefs.ts`），
+ *   作为独立开关放在表单上方，点击立即生效、不参与表单暂存与保存。
  *
  * @module dsh-quota-board/client/QuotaSettings
  */
@@ -23,6 +25,7 @@ import type {
     SettingsFormScope,
     SettingsFormShell,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import type { ShowGithubLinkPreference } from './panel-prefs.js';
 import {
     NUMBER_FIELD_LIMITS,
     QUOTA_SETTINGS_ITEM_ID,
@@ -50,20 +53,26 @@ interface StoreLike<S> {
 }
 
 interface QuotaSettingsInject {
-    hooks: { quotaSettings: StoreLike<QuotaSettingsProjection> };
+    hooks: {
+        quotaSettings: StoreLike<QuotaSettingsProjection>;
+        showGithubLink?: ShowGithubLinkPreference;
+    };
     edit: (field: string, text: string) => void;
     resetField: (field: string) => void;
     save: () => void;
     discard: () => void;
     toggle: (field: string, enabled: boolean) => void;
+    setShowGithubLink?: (show: boolean) => void;
 }
 
 export class QuotaSettingsController {
     private readonly form: SettingsFormModel<Record<string, unknown>>;
     private readonly store: StoreLike<QuotaSettingsProjection>;
+    private readonly showGithubLinkPref: ShowGithubLinkPreference | undefined;
 
-    constructor(scope: SettingsFormScope<Record<string, unknown>>) {
+    constructor(scope: SettingsFormScope<Record<string, unknown>>, showGithubLinkPref?: ShowGithubLinkPreference) {
         this.form = new SettingsFormModel(scope, createQuotaFieldSpecs());
+        this.showGithubLinkPref = showGithubLinkPref;
         this.store = this.form.bind((): QuotaSettingsProjection => ({
             ...this.form.shell(),
             enabled: this.form.field('enabled'),
@@ -76,13 +85,17 @@ export class QuotaSettingsController {
 
     inject(): Record<string, unknown> {
         const actions = this.form.actions();
+        const pref = this.showGithubLinkPref;
         const value: QuotaSettingsInject = {
-            hooks: { quotaSettings: this.store },
+            hooks: pref !== undefined
+                ? { quotaSettings: this.store, showGithubLink: pref }
+                : { quotaSettings: this.store },
             edit: actions.edit,
             resetField: actions.resetField,
             save: actions.save,
             discard: actions.discard,
             toggle: (field, enabled) => { actions.edit(field, String(enabled)); },
+            ...(pref !== undefined ? { setShowGithubLink: (show: boolean) => { pref.setShow(show); } } : {}),
         };
         return value as unknown as Record<string, unknown>;
     }
@@ -101,6 +114,8 @@ interface QuotaSettingsPageProps {
     discard: () => void;
     toggle: (field: string, enabled: boolean) => void;
     useQuotaSettings: <S>(selector: (state: QuotaSettingsProjection) => S) => S;
+    useShowGithubLink?: <S>(selector: (value: boolean) => S) => S;
+    setShowGithubLink?: (show: boolean) => void;
 }
 
 function formLabels(t: Translate) {
@@ -111,6 +126,43 @@ function formLabels(t: Translate) {
         save: t('settings.save'),
         saving: t('settings.saving'),
     };
+}
+
+/**
+ * 标题 GitHub 图标显隐开关（本地浏览器偏好，点击立即持久化并热生效，不走表单保存/放弃）。
+ * 放在 `SettingsForm` 外层，使本地偏好在表单只读或暂不可用配置段时依然可用。
+ */
+function GithubLinkPreferenceSwitch(props: {
+    t: Translate;
+    useShowGithubLink: <S>(selector: (value: boolean) => S) => S;
+    setShowGithubLink: (show: boolean) => void;
+}): ReactNode {
+    const { t } = props;
+    const show = props.useShowGithubLink(value => value);
+    const label = t('settings.showGithubLink');
+    return (
+        <div
+            data-pref="show-github-link"
+            style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: 16,
+                padding: '12px 0',
+                borderBottom: '0.5px solid var(--dsw-alias-border-l2)',
+            }}
+        >
+            <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ color: 'var(--dsw-alias-label-primary)', fontSize: 13, fontWeight: 500, lineHeight: 1.5 }}>{label}</div>
+                <p style={{ margin: '4px 0 0', color: 'var(--dsw-alias-label-tertiary)', fontSize: 12, lineHeight: 1.5 }}>{t('settings.showGithubLinkHint')}</p>
+            </div>
+            <Switch
+                checked={show}
+                onChange={(next) => { props.setShowGithubLink(next); }}
+                label={label}
+            />
+        </div>
+    );
 }
 
 /** 行详情 `plugins.row.config` 摘要位的一句话说明（`view: 'summary'`）。 */
@@ -145,35 +197,44 @@ export function QuotaSettingsPage(props: QuotaSettingsPageProps): ReactNode {
     );
 
     return (
-        <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
-            {switchRow('enabled', t('settings.enabled'), t('settings.enabledHint'), switchChecked(state.enabled.text))}
-            {switchRow(
-                'activityRefresh',
-                t('settings.activityRefresh'),
-                t('settings.activityRefreshHint'),
-                switchChecked(state.activityRefresh.text),
-            )}
-            {NUMBER_FIELD_LIMITS.map((limit) => {
-                const fieldState = state[limit.field as 'pollIntervalSec' | 'activityThrottleSec' | 'activityDebounceSec'];
-                const label = t(`settings.${limit.field}.label`);
-                return (
-                    <SettingsValueField
-                        key={limit.field}
-                        id={`plugin-config-quota-board-${limit.field}`}
-                        label={label}
-                        hint={t(`settings.${limit.field}.hint`, { min: limit.min, max: limit.max, default: limit.defaultSec })}
-                        overriddenLabel={t('settings.overridden')}
-                        resetLabel={t('settings.resetDefault')}
-                        invalidLabel={t('settings.invalidRange', { min: limit.min, max: limit.max })}
-                        numeric={true}
-                        disabled={!state.writable}
-                        {...fieldState}
-                        onEdit={(text) => { edit(limit.field, text); }}
-                        onReset={() => { resetField(limit.field); }}
-                    />
-                );
-            })}
-        </SettingsForm>
+        <div>
+            {props.useShowGithubLink !== undefined && props.setShowGithubLink !== undefined ? (
+                <GithubLinkPreferenceSwitch
+                    t={t}
+                    useShowGithubLink={props.useShowGithubLink}
+                    setShowGithubLink={props.setShowGithubLink}
+                />
+            ) : null}
+            <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
+                {switchRow('enabled', t('settings.enabled'), t('settings.enabledHint'), switchChecked(state.enabled.text))}
+                {switchRow(
+                    'activityRefresh',
+                    t('settings.activityRefresh'),
+                    t('settings.activityRefreshHint'),
+                    switchChecked(state.activityRefresh.text),
+                )}
+                {NUMBER_FIELD_LIMITS.map((limit) => {
+                    const fieldState = state[limit.field as 'pollIntervalSec' | 'activityThrottleSec' | 'activityDebounceSec'];
+                    const label = t(`settings.${limit.field}.label`);
+                    return (
+                        <SettingsValueField
+                            key={limit.field}
+                            id={`plugin-config-quota-board-${limit.field}`}
+                            label={label}
+                            hint={t(`settings.${limit.field}.hint`, { min: limit.min, max: limit.max, default: limit.defaultSec })}
+                            overriddenLabel={t('settings.overridden')}
+                            resetLabel={t('settings.resetDefault')}
+                            invalidLabel={t('settings.invalidRange', { min: limit.min, max: limit.max })}
+                            numeric={true}
+                            disabled={!state.writable}
+                            {...fieldState}
+                            onEdit={(text) => { edit(limit.field, text); }}
+                            onReset={() => { resetField(limit.field); }}
+                        />
+                    );
+                })}
+            </SettingsForm>
+        </div>
     );
 }
 
@@ -203,13 +264,15 @@ export interface QuotaSettingsHost {
  * 1. `plugins.item`（id `quota-board`）：左侧「插件」页顶部基础卡片「额度面板」→ 点开即设置表单；
  * 2. `plugins.row.config`（key `dsh-quota-board#quota-board`）：`dsh-quota-board` 包 → `quota-board` 行详情页配置区。
  * 两者共享同一个 `SettingsFormModel` 暂存实例；`SettingsForm` 在离开页面时自动 `discard` 未保存草稿。
+ * 另在表单上方挂载独立的标题 GitHub 图标显隐开关（由 `showGithubLinkPref` 驱动，本地立即生效）。
  */
 export function registerQuotaSettings(
     host: QuotaSettingsHost,
     localeNamespace: string,
     labelText: () => string,
+    showGithubLinkPref?: ShowGithubLinkPreference,
 ): void {
-    const controller = new QuotaSettingsController(host.configForms.get(QUOTA_SETTINGS_NAMESPACE));
+    const controller = new QuotaSettingsController(host.configForms.get(QUOTA_SETTINGS_NAMESPACE), showGithubLinkPref);
     host.effect(() => () => { controller.dispose(); }, 'quota-board: settings form model');
 
     host.effect(

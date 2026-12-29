@@ -40,6 +40,7 @@ import { BadgeTooltipContent } from '../dist-test/client/BadgeTooltip.js';
 import {
     buildTitleSummaryItems,
     GITHUB_REPO_URL,
+    GithubLinkTooltipContent,
     SectionTitleExtras,
     TITLE_TOOLTIP_NAME_LIMIT,
     TitleGithubLink,
@@ -730,6 +731,33 @@ test('title GitHub link: text-sized svg points at the plugin repository with saf
     );
     assert.equal(html.includes('1.76 4.84'), false, 'cropped cat-only viewBox removed');
     assert.match(html, /aria-hidden="true"/);
+    assert.equal(html.includes('title='), false, 'link must never carry native title tooltip so custom tooltip is the sole hover tip');
+});
+
+test('github link custom tooltip content: label line plus settings-hide guidance line, escapes HTML and omits empty hint', () => {
+    const label = '在 GitHub 查看 dsh-quota-board';
+    const hint = createTranslator('zh')('section.githubHideHint');
+    assert.equal(hint, '可在「插件 → 额度面板」设置中关闭此图标');
+    assert.equal(createTranslator('en')('section.githubHideHint'), 'You can turn this icon off in Plugins → Quota panel settings');
+
+    const html = render(createElement(GithubLinkTooltipContent, { label, hint }));
+    assert.match(html, /^<div class="quota-board__github-tooltip-content">/);
+    assert.match(html, /<div class="quota-board__github-tooltip-label">在 GitHub 查看 dsh-quota-board<\/div>/);
+    assert.match(html, /<div class="quota-board__github-tooltip-hint">可在「插件 → 额度面板」设置中关闭此图标<\/div>/);
+    assert.ok(html.indexOf('quota-board__github-tooltip-label') < html.indexOf('quota-board__github-tooltip-hint'), 'label line precedes guidance hint line');
+    assert.equal(html.includes('title='), false);
+    assert.equal(html.includes('style='), false);
+
+    const noHint = render(createElement(GithubLinkTooltipContent, { label }));
+    assert.match(noHint, /quota-board__github-tooltip-label/);
+    assert.equal(noHint.includes('quota-board__github-tooltip-hint'), false, 'missing hint omits hint row');
+    const emptyHint = render(createElement(GithubLinkTooltipContent, { label, hint: '' }));
+    assert.equal(emptyHint.includes('quota-board__github-tooltip-hint'), false, 'empty hint omits hint row');
+
+    const escaped = render(createElement(GithubLinkTooltipContent, { label: '<b>链接</b>', hint: '<script>alert(1)</script>' }));
+    assert.equal(escaped.includes('<b>'), false);
+    assert.equal(escaped.includes('<script>'), false);
+    assert.match(escaped, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
 test('title extras: renders no inline DOM into the section slot (portals only), so empty-section hiding is untouched', () => {
@@ -783,6 +811,9 @@ test('spacing and title extras stylesheet: uniform 2px block rhythm, zero traili
     assert.equal(/\.quota-board__github-icon\s*\{[^}]*\btop\s*:/s.test(PANEL_CSS), false, 'no hardcoded vertical offset on icon');
     assert.match(PANEL_CSS, /\.quota-board__title-tooltip\s*\{[^}]*pointer-events:\s*none;/s);
     assert.match(PANEL_CSS, /\.quota-board__title-tooltip-names\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\);/s, 'secondary label color keeps >=4.5:1 contrast in light theme');
+    assert.match(PANEL_CSS, /\.quota-board__github-tooltip\s*\{[^}]*max-width:\s*min\(280px/s);
+    assert.match(PANEL_CSS, /\.quota-board__github-tooltip-label\s*\{[^}]*color:\s*var\(--dsw-alias-label-primary\);/s);
+    assert.match(PANEL_CSS, /\.quota-board__github-tooltip-hint\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\);/s, 'hint uses secondary label color, distinct from primary label line');
     assert.match(PANEL_CSS, /\.quota-board__github-link::before\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*-4px -4px -4px -1px;/s);
     assert.match(PANEL_CSS, /\.quota-board__provider-error\s*\{[^}]*display:\s*block;/s);
     assert.match(PANEL_CSS, /\.quota-board__row > \.quota-board__provider-error\s*\{[^}]*margin-bottom:\s*0;/s);
@@ -867,15 +898,28 @@ test('compiled title extras and panel wiring: portals, clean listeners, and summ
     assert.match(extrasJs, /\bsize\(\{/, 'size middleware bounds tooltip width and height');
     assert.match(extrasJs, /window\.addEventListener\(['"]keydown['"], onKeyDown, true\)/, 'Escape listener runs in window capture phase so overlay panel dismissal yields');
     assert.match(extrasJs, /window\.removeEventListener\(['"]keydown['"], onKeyDown, true\)/, 'capture listener removed with matching capture flag');
+    assert.match(extrasJs, /window\.addEventListener\(['"]keydown['"], onLinkKeyDown, true\)/, 'github link tooltip Escape also runs in window capture phase');
+    assert.match(extrasJs, /window\.removeEventListener\(['"]keydown['"], onLinkKeyDown, true\)/, 'github link tooltip capture listener removed with matching flag');
     assert.match(extrasJs, /event\.defaultPrevented \|\| event\.isComposing/, 'already-handled or IME-composing Escape is left alone');
     assert.match(extrasJs, /event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setOpen\(false\);/, 'Escape consumes the event before host overlay dismissal sees it');
     assert.equal(extrasJs.includes('dangerouslySetInnerHTML'), false);
     assert.equal(extrasJs.includes('innerHTML'), false);
     assert.equal(extrasJs.includes('setAttribute'), false, 'never mutates host DOM attributes');
     assert.equal(extrasJs.includes('classList.'), false, 'never mutates host DOM classes');
+    assert.match(extrasJs, /showGithubLink = true/, 'showGithubLink defaults to visible');
+    assert.match(extrasJs, /targets !== null && showGithubLink \?/, 'github portal is gated by showGithubLink so hiding removes only the link');
+    assert.match(extrasJs, /createPortal\(_jsx\(TitleGithubLink, \{ label: githubLabel, hint: githubHint \}\), targets\.heading\)/, 'github portal passes hint guidance text to TitleGithubLink');
+    assert.equal(/className: "quota-board__github-link"[^}]*\btitle\s*:/.test(extrasJs), false, 'never pass native title prop to github <a>');
+    for (const primitive of ['useHover', 'useFocus', 'useDismiss', 'useRole', 'safePolygon']) {
+        assert.match(extrasJs, new RegExp(`\\b${primitive}\\b`), `${primitive} wired into github link custom tooltip`);
+    }
+    assert.ok(extrasJs.includes('className: "quota-board__badge-tooltip quota-board__github-tooltip"'), 'github link uses custom themed tooltip surface');
 
     const panelJs = readFileSync(new URL('../dist-test/client/QuotaPanel.js', import.meta.url), 'utf8');
     assert.match(panelJs, /githubLabel: t\(['"]section\.githubLink['"]\)/);
+    assert.match(panelJs, /githubHint: t\(['"]section\.githubHideHint['"]\)/, 'QuotaPanel passes localized settings-hide hint to github icon tooltip');
+    assert.match(panelJs, /showGithubLink = true/, 'QuotaPanel defaults showGithubLink to visible');
+    assert.match(panelJs, /showGithubLink: showGithubLink/, 'QuotaPanel forwards showGithubLink prop to SectionTitleExtras');
     assert.equal(panelJs.includes('panel.noCredentialCount'), false, 'credential count summary moved out of QuotaPanel body');
     assert.equal(panelJs.includes('panel.noApiCount'), false, 'no-API count summary moved out of QuotaPanel body');
 });
@@ -1157,8 +1201,8 @@ test('compact row CSS (narrow sidebar non-overflow structure): only reset text s
     assert.match(PANEL_CSS, /\.quota-board__provider \+ \.quota-board__provider\s*\{\s*margin-top:\s*2px;/s);
 
     // 字号：同样的 xs-13 分栏、七个 xxs-12 块（原有五个加
-    // 紧凑徽标及其 tooltip），只有 10px/9px 两条原始 font-size 规则。
-    assert.deepEqual(PANEL_CSS.match(/font-size:\s*[^;]+;/g), ['font-size: 10px;', 'font-size: 9px;']);
+    // 紧凑徽标及其 tooltip）；caret 改用官方 14px SVG 后只剩 monogram 的 9px 原始 font-size 规则。
+    assert.deepEqual(PANEL_CSS.match(/font-size:\s*[^;]+;/g), ['font-size: 9px;']);
     assert.equal((PANEL_CSS.match(/font:\s*var\(--dsw-font-xs-13\)/g) ?? []).length, 1);
     assert.equal((PANEL_CSS.match(/font:\s*var\(--dsw-font-xxs-12\)/g) ?? []).length, 7);
     // 顶部控件与底部提示保持原有的精确尺寸。
@@ -1317,7 +1361,7 @@ test('v2 summary: two rate windows inline before caret in order; disclosure on r
     // 项与项之间有紧凑分隔符，且摘要位于 caret 之前。
     assert.match(trailing, /class="quota-board__summary-sep" aria-hidden="true">·</);
     assert.ok(trailing.indexOf('quota-board__summary') < trailing.indexOf('quota-board__provider-caret'), 'summary precedes caret');
-    assert.ok(trailing.includes('>▸</span>'), 'collapsed caret is ▸');
+    assert.ok(trailing.includes('dsw-icon-chevron-right-outline-regular'), 'collapsed caret is official right chevron icon');
     assert.equal(trailing.includes('quota-board__summary-more'), false, 'no +N when only two values');
 
     // 头部按钮才是命中目标（trailing 是 pointer-events:none）与命名所有者。
@@ -1365,7 +1409,7 @@ test('v2 summary: expanded never renders summary; collapsed renders summary with
     assert.equal(expanded.includes('quota-board__summary'), false, 'expanded block has no summary');
     assert.equal(expanded.includes('quota-board__summary-item'), false);
     assert.match(expanded, /aria-expanded="true"/);
-    assert.match(headTrailing(expanded), /quota-board__provider-caret"[^>]*>▾</);
+    assert.match(headTrailing(expanded), /quota-board__provider-caret"[^>]*><svg[^>]*data-icon="dsw-icon-chevron-down-outline-regular"/);
     assert.equal(expanded.includes('hidden=""'), false);
     // 展开态保留原有的折叠提示与隐式可访问名称（没有 aria-label 覆盖）。
     const expBtn = headButtonOpenTag(expanded);
@@ -1377,7 +1421,7 @@ test('v2 summary: expanded never renders summary; collapsed renders summary with
     assert.match(collapsed, /aria-expanded="false"/);
     assert.match(collapsed, new RegExp(`id="${escapeRegExp(bodyIdOf(collapsed))}" hidden=""`));
     assert.match(collapsed, new RegExp(`aria-controls="${escapeRegExp(bodyIdOf(collapsed))}"`));
-    assert.match(headTrailing(collapsed), /quota-board__provider-caret"[^>]*>▸</);
+    assert.match(headTrailing(collapsed), /quota-board__provider-caret"[^>]*><svg[^>]*data-icon="dsw-icon-chevron-right-outline-regular"/);
 });
 
 test('v2 summary: more than two valid values append +N and button title/aria list ALL valid windows', () => {
@@ -1473,6 +1517,21 @@ test('v2 summary: over-pace/exhausted values reuse data-over-pace hot styling on
     assert.match(PANEL_CSS, /\.quota-board__summary-item\[data-over-pace="true"\]\s*\{[^}]*color:\s*var\(--dsw-alias-state-error-primary\)/s);
 });
 
+test('provider caret: uses DSH official chevron sprite symbol (1px outline), never text triangles', () => {
+    const expTrailing = headTrailing(block(provider([rateWindow('week', 10)]), { collapsed: false }));
+    const colTrailing = headTrailing(block(provider([rateWindow('week', 10)]), { collapsed: true }));
+    assert.match(expTrailing, /<span class="quota-board__provider-caret" aria-hidden="true"><svg width="14" height="14" data-icon="dsw-icon-chevron-down-outline-regular" aria-hidden="true"><use href="#dsw-icon-chevron-down-outline-regular"/);
+    assert.match(colTrailing, /<span class="quota-board__provider-caret" aria-hidden="true"><svg width="14" height="14" data-icon="dsw-icon-chevron-right-outline-regular" aria-hidden="true"><use href="#dsw-icon-chevron-right-outline-regular"/);
+    assert.equal(expTrailing.includes('>▾<') || expTrailing.includes('>▸<'), false, 'no text triangles');
+    const caretRule = /\.quota-board__provider-caret\s*\{([^}]*)\}/s.exec(PANEL_CSS)?.[1] ?? '';
+    assert.match(caretRule, /width:\s*16px;\s*height:\s*16px;/);
+    assert.match(caretRule, /color:\s*var\(--dsw-alias-label-tertiary\);/);
+    assert.equal(caretRule.includes('font-size'), false, 'caret no longer uses text font sizing');
+
+    const rowJs = readFileSync(new URL('../dist-test/client/QuotaRow.js', import.meta.url), 'utf8');
+    assert.match(rowJs, /const iconId = collapsed \? 'dsw-icon-chevron-right-outline-regular' : 'dsw-icon-chevron-down-outline-regular';/, 'compiled caret maps collapsed→right, expanded→down');
+});
+
 test('v2 summary: no readable values render no empty summary element (caret still present)', () => {
     for (const windows of [
         [],
@@ -1481,7 +1540,7 @@ test('v2 summary: no readable values render no empty summary element (caret stil
     ]) {
         const html = block(provider(windows), { collapsed: true });
         assert.equal(html.includes('quota-board__summary'), false, `no summary container for ${JSON.stringify(windows)}`);
-        assert.match(headTrailing(html), /quota-board__provider-caret"[^>]*>▸</, 'caret still rendered');
+        assert.match(headTrailing(html), /quota-board__provider-caret"[^>]*><svg[^>]*data-icon="dsw-icon-chevron-right-outline-regular"/, 'caret still rendered');
         assert.match(html, /aria-expanded="false"/);
         const btn = headButtonOpenTag(html);
         assert.ok(btn.includes('title="Expand Provider"'), 'summary-less collapsed header keeps plain expand hint');

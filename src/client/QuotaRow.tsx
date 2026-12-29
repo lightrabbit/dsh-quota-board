@@ -514,6 +514,22 @@ export interface ProviderBlockProps {
 }
 
 /**
+ * 供应商折叠箭头：与 DSH 官方 `IconChevronDownOutlineRegular` / `IconChevronRightOutlineRegular`
+ * 完全相同的输出结构——引用 `ui-theme` 维护的官方 SVG sprite 符号（1px 圆角描边轮廓箭头），
+ * 不用文字实心三角 `▾`/`▸`，主题替换 sprite 时也能跟随；折叠指向右、展开指向下（同宿主分栏头）。
+ */
+function ProviderCaret({ collapsed }: { collapsed: boolean }) {
+    const iconId = collapsed ? 'dsw-icon-chevron-right-outline-regular' : 'dsw-icon-chevron-down-outline-regular';
+    return (
+        <span className="quota-board__provider-caret" aria-hidden="true">
+            <svg width="14" height="14" data-icon={iconId} aria-hidden="true">
+                <use href={`#${iconId}`} />
+            </svg>
+        </span>
+    );
+}
+
+/**
  * 单个供应商块：一个 Session 面板行头部（切换其窗口与价格），
  * 后面跟着这些行。它不是独立的浮动卡片 —— Session 面板已经
  * 拥有表面，所以头部是面板的原生行之一，
@@ -589,7 +605,7 @@ export function ProviderBlock({
                 )}
                 <span data-row-part="trailing">
                     {collapsed ? collapsedSummaryNode(summaryEntries) : null}
-                    <span className="quota-board__provider-caret" aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+                    <ProviderCaret collapsed={collapsed} />
                 </span>
             </div>
             <div id={bodyId} hidden={collapsed} className="quota-board__provider-body">
