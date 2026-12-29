@@ -3,18 +3,18 @@
 **所有模型供应商的额度，一块面板看清——别人只告诉你「用了多少」，它还告诉你「用得是快是慢」。**
 
 [![npm](https://img.shields.io/npm/v/dsh-quota-board)](https://www.npmjs.com/package/dsh-quota-board)
-[![license](https://img.shields.io/npm/l/dsh-quota-board)](./LICENSE)
-[![node](https://img.shields.io/node/v/dsh-quota-board)](./package.json)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0-blueviolet.svg)](./package.json)
+[![license](https://img.shields.io/npm/l/dsh-quota-board)](https://github.com/lightrabbit/dsh-quota-board/blob/master/LICENSE)
+[![node](https://img.shields.io/node/v/dsh-quota-board)](https://github.com/lightrabbit/dsh-quota-board/blob/master/package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0-blueviolet.svg)](https://github.com/lightrabbit/dsh-quota-board/blob/master/package.json)
 [![GitHub stars](https://img.shields.io/github/stars/lightrabbit/dsh-quota-board?style=social)](https://github.com/lightrabbit/dsh-quota-board)
 
-**简体中文** · [English](./docs/README.en.md)
+**简体中文** · [English](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/README.en.md)
 
 > **English summary** — An all-provider quota and pace board for DeepSeek Harness. It adds a native **Quota** section to the Session panel with one bar per quota window and a **pace line** showing whether you are burning quota faster than time. Includes a read-only **`query_model_quota`** agent tool (pace budget, reset countdown, model pricing & multipliers, progressive disclosure), **15 built-in adapters** plus a public **`quotaAdapters`** Cordis contract, and a bundled **`quota-adapter-authoring`** skill — like DSH itself, it lets agents write and plug in their own adapter plugins.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/panel-preview-dark.png">
-  <img src="./docs/assets/panel-preview-light.png" width="416" alt="额度面板预览：DeepSeek 超配速标红、Kimi 正常节奏、GLM 峰时徽标与折叠摘要、QwenWork 积分余额">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lightrabbit/dsh-quota-board/master/docs/assets/panel-preview-dark.png">
+  <img src="https://raw.githubusercontent.com/lightrabbit/dsh-quota-board/master/docs/assets/panel-preview-light.png" width="416" alt="额度面板预览：DeepSeek 超配速标红、Kimi 正常节奏、GLM 峰时徽标与折叠摘要、QwenWork 积分余额">
 </picture>
 
 <p align="left"><sub>预览图由真实的 QuotaPanel 组件与官方设计令牌渲染（读数为合成演示数据）。进度条是用量，竖线是配速线：DeepSeek 5 小时窗口用得比时间快（已标红），Kimi Coding 的蓝条仍在安全节奏内。</sub></p>
@@ -235,7 +235,7 @@ node "$SKILL_DIR/scripts/init-adapter.mjs" \
 node "$SKILL_DIR/scripts/verify-adapter.mjs" --target "./quota-adapters/<package-name>"
 ```
 
-`verify-adapter.mjs` 会检查必需文件与清单、JS 语法、硬编码凭据形态（**只报文件行号、绝不回显密钥值**），并直接用当前 Node 运行生成项目的真实 Cordis 注册测试（无需 `npm install`），同时校验宿主插件包未被改动。完整流程见随包的 [`skills/quota-adapter-authoring/SKILL.md`](./skills/quota-adapter-authoring/SKILL.md)。
+`verify-adapter.mjs` 会检查必需文件与清单、JS 语法、硬编码凭据形态（**只报文件行号、绝不回显密钥值**），并直接用当前 Node 运行生成项目的真实 Cordis 注册测试（无需 `npm install`），同时校验宿主插件包未被改动。完整流程见随包的 [`skills/quota-adapter-authoring/SKILL.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/SKILL.md)。
 
 ---
 
@@ -272,12 +272,12 @@ npm/包名是 `dsh-quota-board`，而运行期 Loader 行 id 叫 `quota-board`�
 
 ## 文档导航
 
-- [`docs/DETAIL.md`](./docs/DETAIL.md) —— 当前实现细节：数字口径、UI 元素含义、刷新与降级行为（现行细节以此为准）
-- [`docs/ADAPTERS.md`](./docs/ADAPTERS.md) —— 适配器公开契约：`QuotaAdapter`、`quotaAdapters` 服务、`rowGroup`、徽标/表格与脱敏规则
-- [`docs/DESIGN.md`](./docs/DESIGN.md) —— 早期设计基线（历史演进记录；与现行实现冲突时以 `DETAIL.md` / `ADAPTERS.md` / 本 README 为准）
-- [`skills/quota-adapter-authoring/SKILL.md`](./skills/quota-adapter-authoring/SKILL.md) —— 外部适配器生成 skill 手册
-- [`examples/host-only-adapter-bundle/`](./examples/host-only-adapter-bundle/README.md) —— 默认不安装的外部适配器示例包
-- [`AGENTS.md`](./AGENTS.md) —— 开发约定、术语表、代码风格与提交规范
+- [`docs/DETAIL.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/DETAIL.md) —— 当前实现细节：数字口径、UI 元素含义、刷新与降级行为（现行细节以此为准）
+- [`docs/ADAPTERS.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/ADAPTERS.md) —— 适配器公开契约：`QuotaAdapter`、`quotaAdapters` 服务、`rowGroup`、徽标/表格与脱敏规则
+- [`docs/DESIGN.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/DESIGN.md) —— 早期设计基线（历史演进记录；与现行实现冲突时以 `DETAIL.md` / `ADAPTERS.md` / 本 README 为准）
+- [`skills/quota-adapter-authoring/SKILL.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/SKILL.md) —— 外部适配器生成 skill 手册
+- [`examples/host-only-adapter-bundle/`](https://github.com/lightrabbit/dsh-quota-board/blob/master/examples/host-only-adapter-bundle/README.md) —— 默认不安装的外部适配器示例包
+- [`AGENTS.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/AGENTS.md) —— 开发约定、术语表、代码风格与提交规范
 
 ## 开发
 
@@ -314,7 +314,7 @@ pnpm run verify:mutants # 变异守护：故意改坏产物验证测试能抓红
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](https://github.com/lightrabbit/dsh-quota-board/blob/master/LICENSE)
 
 ---
 

@@ -1,6 +1,6 @@
 # dsh-quota-board 开发约定
 
-本仓是 DeepSeek Harness（DSH）的额度面板插件：Host 半提供探测服务、JSON 路由、`query_model_quota` 只读工具与适配器公开契约（`./contract`），Client 半在会话面板展示额度。当前以 GitHub 源码方式分发，`private: true` 不发 npm。
+本仓是 DeepSeek Harness（DSH）的额度面板插件：Host 半提供探测服务、JSON 路由、`query_model_quota` 只读工具与适配器公开契约（`./contract`），Client 半在会话面板展示额度。以 npm 包（`dsh-quota-board`，公开 registry）与 GitHub 源码两种方式分发，npm 包内置预构建 `dist/`。
 
 **脱敏红线（同对外发布插件标准）**：任何入库文件（含本文件、注释、测试 fixture、文档、提交信息）不得出现特定机器的环境信息——家目录绝对路径、内网 IP、内网域名、机器名、真实 profile 名、用户名等。示例一律用占位符：`$DSH_HOME`、`127.0.0.1:3080`、`example.com`、`provider-x`。本机专属信息写在不入库的 `AGENTS.local.md`（已加入 `.gitignore`，DSH 会自动一并加载）。
 
@@ -13,7 +13,7 @@
 - **必须用简体中文**：格式 `type(scope): 中文描述`，`type` 与 `scope` 保留英文，例如 `fix(tool): 修正无凭据时的错误提示`、`docs(agents): 补充开发约定`。
 - 正文也用中文，可夹代码标识符、路径、协议字段原文；多行正文用 `-` 列表，写清「改了什么 / 为什么 / 怎么验证」，不只留一行标题。
 - 只 `git add` 本次修改的**显式文件列表**（禁止 `git add -A` / `git add .`），提交前核对 `git status --short`，不裹挟他人或无关改动。
-- 当前以 GitHub 源码方式分发、**不发 npm**（保持 `private: true`）；未来若考虑对外发布，必须先将完整发布方案呈报用户审阅同意后再执行，严禁擅自运行 `npm publish` 或开启自动发布流水线。
+- 包已公开发布到 npm（`publishConfig.access: public`）；**任何后续版本号变更、`npm publish`、`git push`、git tag 推送或开启自动发布流水线，都必须先取得用户单独明确要求**，严禁擅自运行 `npm publish` 或开启自动发布流水线。
 
 ## 语言与文案
 
@@ -68,7 +68,7 @@
   - `npm run check`：仅 `tsc --noEmit` 类型检查。
   - `npm run lint` / `npm run lint:fix`：严格 ESLint 只读检查 / 自动修复（翻译专项子代理禁止运行 `lint:fix`）。
   - `npm test`：先 `build` + `build:test`（编译到 `dist-test/`）再 `node --test` 跑 `test/**/*.test.js`（示例集成测试已由 `test/external-bundle.test.js` 引入覆盖，勿在 script 里重复追加）。**测试跑的是编译产物**：只改 `src/` 不重新 build 直接 `node --test` 会测旧代码。
-  - **打包边界红线**：`package.json` 的 `files` 只允许随包必需的运行产物与资源（`dist/`、`cordis.patch.yml`、`locale/`、`icon.svg`、`skills/`、`README.md`、`LICENSE` 等）；`scripts/check-pack.mjs` 明确禁止把 `src/`、`test/`、`docs/`、`scripts/` 打进 npm 包，**勿把 `docs/` 加进 `files`**。当前以 GitHub 源码分发时 README 对 `docs/` 文档与图片用仓库相对链接即可正常渲染；若未来发布 npm 且包内不带 `docs/`，README 的文档与图片链接须改用 GitHub 绝对 URL 以防死链。
+  - **打包边界红线**：`package.json` 的 `files` 只允许随包必需的运行产物与资源（`dist/`、`cordis.patch.yml`、`locale/`、`icon.svg`、`skills/`、`README.md`、`LICENSE` 等）；`scripts/check-pack.mjs` 明确禁止把 `src/`、`test/`、`docs/`、`scripts/` 打进 npm 包，**勿把 `docs/` 加进 `files`**。`README.md` 随包发布但包内不带 `docs/`、`examples/`、`AGENTS.md`，因此 README 中指向这些非随包资源的链接统一用 GitHub `blob/master` 绝对 URL，预览图用 `raw.githubusercontent.com` 绝对 URL，避免 npm 页面出现死链或裂图（`docs/README.en.md` 不随包发布，内部仍用仓库相对链接）。
   - `npm run verify`：`check` + `lint` + `test` + `verify:pack`，提交前必跑并全绿。
   - `npm run verify:mutants`：变异守护（改写产物验证测试能抓红，结束后自动重建恢复），必须串行独占运行；关键逻辑新增分支、文案变更涉及变异锚点或修复漏守缺陷时必须跑通。
 - 新增或改变行为必须配测试。测试使用合成 fixture、注入 fake `fetch`（如 `withBuiltinRuntime`），离线测试不访问真实供应商接口、不读真实凭据或 `.env`。

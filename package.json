@@ -1,13 +1,16 @@
 {
   "name": "dsh-quota-board",
   "version": "0.3.0-rc.1",
-  "private": true,
   "description": "All-provider quota and pace board for DeepSeek Harness: pace lines, agent quota budgets, and an open adapter system where agents write and plug in their own quota adapter plugins.",
   "license": "MIT",
   "author": "lightrabbit",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lightrabbit/dsh-quota-board.git"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "homepage": "https://github.com/lightrabbit/dsh-quota-board#readme",
   "bugs": {
