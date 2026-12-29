@@ -1,0 +1,6 @@
+# Host-only 示例 bundle 的 Loader patch。
+# 该示例**默认不安装**；仅作为生成外部适配器插件时的模板参考。
+- insert:
+    - id: example-quota-adapter
+      name: dsh-quota-board-example-adapter
+      config: {}

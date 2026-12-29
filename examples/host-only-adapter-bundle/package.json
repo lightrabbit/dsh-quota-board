@@ -1,0 +1,30 @@
+{
+  "name": "dsh-quota-board-example-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host-only example bundle showing how a third-party DSH plugin registers a synthetic quota adapter with dsh-quota-board.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/fixture.test.mjs"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "dsh-quota-board": ">=0.2.2-rc.5 <0.4.0"
+  }
+}

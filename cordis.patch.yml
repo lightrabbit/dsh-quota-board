@@ -1,0 +1,14 @@
+# dsh-quota-board bundle 补丁：向 web 插件名册插入一条插件行。
+# 该行 id 既是 Loader 条目 id，也是插件设置表单寻址所用的键——
+# 升级过程中请保持它稳定不变。
+#
+# `pollIntervalSec` 是固定的后台全量轮询间隔（schema 默认
+# 900s = 15 分钟，对供应商友好）。两次轮询之间的新鲜度来自模型
+# 活动钩子（`activityRefresh` / `activityThrottleSec` /
+# `activityDebounceSec`，schema 默认 true / 60 / 60）。这里全部省略，
+# 让 schema 默认值生效，保持单一事实来源。
+- insert:
+    - id: quota-board
+      name: dsh-quota-board
+      config:
+        enabled: true

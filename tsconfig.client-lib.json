@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "noEmitOnError": true,
+    "declaration": false,
+    "rootDir": "src",
+    "outDir": "dist-test"
+  },
+  "include": [
+    "src/client/store.ts",
+    "src/client/api.ts",
+    "src/client/messages.ts",
+    "src/client/styles.ts",
+    "src/client/provider-colors.ts",
+    "src/client/notices.ts",
+    "src/client/panel-prefs.ts",
+    "src/client/QuotaRow.tsx",
+    "src/client/QuotaPanel.tsx",
+    "src/client/settings-spec.ts",
+    "src/client/main.tsx"
+  ]
+}

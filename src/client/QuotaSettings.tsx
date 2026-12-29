@@ -1,0 +1,240 @@
+/**
+ * 额度面板的官方插件设置表单：挂在插件管理器的 `plugins.item`（插件页顶部设置卡片）
+ * 与 `plugins.row.config`（行详情配置区）两个官方设置槽上。
+ *
+ * 使用 `@deepseek-ai/dsh-client-ui-primitives/client` 的官方 `SettingsForm` / `SettingsFormModel`：
+ * - 编辑先在本地暂存（draft），点「保存」一次性走 revision-fenced `settings.mutate` 写入；
+ * - 全部字段在 Host 侧都是 `volatile()`，保存后通过 `loader/volatile-update` 热生效、免重启；
+ * - 支持单字段「恢复默认」（清空用户覆盖）与顶部「恢复/取消暂存」（`SettingsForm` 自带）；
+ * - 表单数据来自共享 `configForms.get('quota-board')`，与 `settings.describe()` 的命名空间一致。
+ *
+ * @module dsh-quota-board/client/QuotaSettings
+ */
+
+import type { ReactNode } from 'react';
+import {
+    SettingsForm,
+    SettingsFormModel,
+    SettingsValueField,
+    Switch,
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
+import type {
+    SettingsFieldState,
+    SettingsFormScope,
+    SettingsFormShell,
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
+import {
+    NUMBER_FIELD_LIMITS,
+    QUOTA_SETTINGS_ITEM_ID,
+    QUOTA_SETTINGS_NAMESPACE,
+    QUOTA_SETTINGS_ROW_KEY,
+    createQuotaFieldSpecs,
+    switchChecked,
+} from './settings-spec.js';
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+type FieldView = SettingsFieldState;
+
+interface QuotaSettingsProjection extends SettingsFormShell {
+    enabled: FieldView;
+    activityRefresh: FieldView;
+    pollIntervalSec: FieldView;
+    activityThrottleSec: FieldView;
+    activityDebounceSec: FieldView;
+}
+
+interface StoreLike<S> {
+    getSnapshot(): S;
+    subscribe(listener: () => void): () => void;
+}
+
+interface QuotaSettingsInject {
+    hooks: { quotaSettings: StoreLike<QuotaSettingsProjection> };
+    edit: (field: string, text: string) => void;
+    resetField: (field: string) => void;
+    save: () => void;
+    discard: () => void;
+    toggle: (field: string, enabled: boolean) => void;
+}
+
+export class QuotaSettingsController {
+    private readonly form: SettingsFormModel<Record<string, unknown>>;
+    private readonly store: StoreLike<QuotaSettingsProjection>;
+
+    constructor(scope: SettingsFormScope<Record<string, unknown>>) {
+        this.form = new SettingsFormModel(scope, createQuotaFieldSpecs());
+        this.store = this.form.bind((): QuotaSettingsProjection => ({
+            ...this.form.shell(),
+            enabled: this.form.field('enabled'),
+            activityRefresh: this.form.field('activityRefresh'),
+            pollIntervalSec: this.form.field('pollIntervalSec'),
+            activityThrottleSec: this.form.field('activityThrottleSec'),
+            activityDebounceSec: this.form.field('activityDebounceSec'),
+        }));
+    }
+
+    inject(): Record<string, unknown> {
+        const actions = this.form.actions();
+        const value: QuotaSettingsInject = {
+            hooks: { quotaSettings: this.store },
+            edit: actions.edit,
+            resetField: actions.resetField,
+            save: actions.save,
+            discard: actions.discard,
+            toggle: (field, enabled) => { actions.edit(field, String(enabled)); },
+        };
+        return value as unknown as Record<string, unknown>;
+    }
+
+    dispose(): void {
+        this.form.dispose();
+    }
+}
+
+interface QuotaSettingsPageProps {
+    t: Translate;
+    view?: string;
+    edit: (field: string, text: string) => void;
+    resetField: (field: string) => void;
+    save: () => void;
+    discard: () => void;
+    toggle: (field: string, enabled: boolean) => void;
+    useQuotaSettings: <S>(selector: (state: QuotaSettingsProjection) => S) => S;
+}
+
+function formLabels(t: Translate) {
+    return {
+        unavailable: t('settings.unavailable'),
+        readOnly: t('settings.readOnly'),
+        saveFailed: t('settings.saveFailed'),
+        save: t('settings.save'),
+        saving: t('settings.saving'),
+    };
+}
+
+/** 行详情 `plugins.row.config` 摘要位的一句话说明（`view: 'summary'`）。 */
+export function QuotaSettingsPage(props: QuotaSettingsPageProps): ReactNode {
+    const state = props.useQuotaSettings(snapshot => snapshot);
+    const { t, edit, resetField, toggle } = props;
+    if (props.view === 'summary') return t('settings.summary');
+
+    const switchRow = (field: 'enabled' | 'activityRefresh', label: string, hint: string, checked: boolean) => (
+        <div
+            key={field}
+            style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: 16,
+                padding: '12px 0',
+                borderBottom: '0.5px solid var(--dsw-alias-border-l2)',
+            }}
+        >
+            <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ color: 'var(--dsw-alias-label-primary)', fontSize: 13, fontWeight: 500, lineHeight: 1.5 }}>{label}</div>
+                <p style={{ margin: '4px 0 0', color: 'var(--dsw-alias-label-tertiary)', fontSize: 12, lineHeight: 1.5 }}>{hint}</p>
+            </div>
+            <Switch
+                checked={checked}
+                onChange={(next) => { toggle(field, next); }}
+                label={label}
+                disabled={!state.writable}
+            />
+        </div>
+    );
+
+    return (
+        <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
+            {switchRow('enabled', t('settings.enabled'), t('settings.enabledHint'), switchChecked(state.enabled.text))}
+            {switchRow(
+                'activityRefresh',
+                t('settings.activityRefresh'),
+                t('settings.activityRefreshHint'),
+                switchChecked(state.activityRefresh.text),
+            )}
+            {NUMBER_FIELD_LIMITS.map((limit) => {
+                const fieldState = state[limit.field as 'pollIntervalSec' | 'activityThrottleSec' | 'activityDebounceSec'];
+                const label = t(`settings.${limit.field}.label`);
+                return (
+                    <SettingsValueField
+                        key={limit.field}
+                        id={`plugin-config-quota-board-${limit.field}`}
+                        label={label}
+                        hint={t(`settings.${limit.field}.hint`, { min: limit.min, max: limit.max, default: limit.defaultSec })}
+                        overriddenLabel={t('settings.overridden')}
+                        resetLabel={t('settings.resetDefault')}
+                        invalidLabel={t('settings.invalidRange', { min: limit.min, max: limit.max })}
+                        numeric={true}
+                        disabled={!state.writable}
+                        {...fieldState}
+                        onEdit={(text) => { edit(limit.field, text); }}
+                        onReset={() => { resetField(limit.field); }}
+                    />
+                );
+            })}
+        </SettingsForm>
+    );
+}
+
+/** 最小窄接口：由入口 `main.tsx` 注入真实上下文。 */
+export interface QuotaSettingsHost {
+    slots: {
+        inject(name: string, callback: () => unknown): unknown;
+        register(options: {
+            name: string;
+            id?: string;
+            key?: string;
+            order?: number;
+            label?: string | (() => string);
+            locale?: string;
+            inject?: () => Record<string, unknown>;
+        }, component: (props: never) => ReactNode): unknown;
+    };
+    configForms: {
+        get(ns: string): SettingsFormScope<Record<string, unknown>>;
+        whileServed(namespaces: readonly string[], register: (served: ReadonlySet<string>) => void): () => void;
+    };
+    effect(fn: () => unknown, label?: string): unknown;
+}
+
+/**
+ * 注册双入口设置表单：
+ * 1. `plugins.item`（id `quota-board`）：左侧「插件」页顶部基础卡片「额度面板」→ 点开即设置表单；
+ * 2. `plugins.row.config`（key `dsh-quota-board#quota-board`）：`dsh-quota-board` 包 → `quota-board` 行详情页配置区。
+ * 两者共享同一个 `SettingsFormModel` 暂存实例；`SettingsForm` 在离开页面时自动 `discard` 未保存草稿。
+ */
+export function registerQuotaSettings(
+    host: QuotaSettingsHost,
+    localeNamespace: string,
+    labelText: () => string,
+): void {
+    const controller = new QuotaSettingsController(host.configForms.get(QUOTA_SETTINGS_NAMESPACE));
+    host.effect(() => () => { controller.dispose(); }, 'quota-board: settings form model');
+
+    host.effect(
+        () => host.configForms.whileServed([QUOTA_SETTINGS_NAMESPACE], () =>
+            host.slots.inject('plugins.item', () =>
+                host.slots.register({
+                    name: 'plugins.item',
+                    id: QUOTA_SETTINGS_ITEM_ID,
+                    order: 25,
+                    label: labelText,
+                    locale: localeNamespace,
+                    inject: () => controller.inject(),
+                }, QuotaSettingsPage as (props: never) => ReactNode))),
+        'quota-board: plugins.item settings card',
+    );
+
+    host.effect(
+        () => host.configForms.whileServed([QUOTA_SETTINGS_NAMESPACE], () =>
+            host.slots.inject('plugins.row.config', () =>
+                host.slots.register({
+                    name: 'plugins.row.config',
+                    key: QUOTA_SETTINGS_ROW_KEY,
+                    locale: localeNamespace,
+                    inject: () => controller.inject(),
+                }, QuotaSettingsPage as (props: never) => ReactNode))),
+        'quota-board: plugins.row.config settings form',
+    );
+}
