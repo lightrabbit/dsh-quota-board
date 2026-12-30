@@ -4,7 +4,6 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-quota-board)](https://www.npmjs.com/package/dsh-quota-board)
 [![license](https://img.shields.io/npm/l/dsh-quota-board)](../LICENSE)
-[![node](https://img.shields.io/node/v/dsh-quota-board)](../package.json)
 [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1%20%3C0.5.0--0-blueviolet.svg)](../package.json)
 
 [简体中文](../README.md) · **English**
@@ -48,7 +47,7 @@
 
 ## Installation (30 seconds)
 
-**Requirements**: DSH `>=0.3.0-rc.1 <0.5.0-0` (**compatible with DSH 0.3.x starting from 0.3.0-rc.1 and with 0.4.x**; `<0.5.0-0` also blocks unverified 0.5.0 prereleases) and Node `>=24 <25`.
+**Requirements**: DSH `>=0.3.0-rc.1 <0.5.0-0` (**compatible with DSH 0.3.x starting from 0.3.0-rc.1 and with 0.4.x**; `<0.5.0-0` also blocks unverified 0.5.0 prereleases).
 
 **1. Install** (the npm package ships prebuilt artifacts — zero build step):
 

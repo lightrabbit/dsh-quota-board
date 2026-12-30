@@ -114,6 +114,7 @@ test('manifest: client half declares its slot/locale packages, bundle declares i
 
 test('manifest: the package supports DSH from 0.3.0-rc.1 across 0.3.x and 0.4.x and excludes 0.5.0 prereleases while dev dependencies stay pinned to 0.3.0-rc.4', () => {
     assert.equal(pkg.engines.dsh, '>=0.3.0-rc.1 <0.5.0-0');
+    assert.equal(pkg.engines.node, undefined, '插件不声明 engines.node：Node 版本由宿主 DSH 自身约束，避免插件额外限制或随 DSH 演进脱节');
     assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'], '~4.2.0 || ~4.3.0');
     assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '~3.20.0 || ~3.21.0');
     assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-credentials'], '>=0.3.0-rc.1 <0.5.0-0');
