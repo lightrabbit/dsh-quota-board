@@ -259,10 +259,11 @@ export interface QuotaAdapter {
     readonly apiVersion: 1;
 
     /**
-   * 稳定的适配器标识符，在注册表中唯一。
-   *
-   * 该标识符也作为别名归并和重复注册检查使用的计费族名称。
-   */
+     * 稳定的适配器标识符；在外部适配器之间必须唯一（与内置同名时外部覆盖内置）。
+     *
+     * 该标识符也作为别名归并使用的计费族名称。覆盖内置适配器时建议保持内置
+     * `id` 不变，使计费族折叠与行归属行为与原内置一致。
+     */
     readonly id: string;
 
     /** 供人阅读的供应商名称，在路由未指定显示名称时使用。 */
@@ -320,14 +321,22 @@ export type QuotaAdapterDisposer = () => void;
  */
 export interface QuotaAdapterRegistry {
     /**
-   * 在调用方插件的生命周期内注册一个适配器。
-   *
-   * 出现重复适配器 ID 或路由声明冲突时，注册必须失败，不得静默覆盖。后续轮询
-   * 即可使用新注册的适配器，无需重建 quota-board。
-   *
-   * @param adapter 要对外提供的完整适配器定义。
-   * @returns 一个用于撤销本次注册的幂等清理函数。
-   * @throws 当适配器结构无效，或其标识与已有注册冲突时抛出。
-   */
+     * 在调用方插件的生命周期内注册一个外部适配器。
+     *
+     * 冲突规则分两层：
+     * - **外部之间 fail-closed**：与其他外部适配器出现重复 `id`、路由声明冲突
+     *   （`routeIds`/`familyOnlyRouteIds` 交叉）、重叠 `baseURLRules` 时抛错，不修改
+     *   已有注册；任何 `rowGroup` 重名也抛错（`rowGroup` 全局唯一）。
+     * - **外部覆盖内置**：与内置适配器重叠的 `id`、`routeIds`、`familyOnlyRouteIds`
+     *   或 `baseURLRules` 不抛错；解析时**外部优先于内置**（只接管重叠的路由/规则，
+     *   内置未重叠的路由与规则继续生效），外部注销或插件卸载后自动回落到内置实现。
+     *
+     * 后续轮询即可使用新注册的适配器，无需重建 quota-board。覆盖内置适配器时建议
+     * 保持其 `id` 与 `match` 不变，只替换 `read`/解析逻辑，上游发版后卸载本插件即还原。
+     *
+     * @param adapter 要对外提供的完整适配器定义。
+     * @returns 一个用于撤销本次注册的幂等清理函数。
+     * @throws 当适配器结构无效，或其声明与其他外部适配器/全局 `rowGroup` 冲突时抛出。
+     */
     register(adapter: QuotaAdapter): QuotaAdapterDisposer;
 }

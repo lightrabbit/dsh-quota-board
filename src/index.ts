@@ -75,7 +75,7 @@ export function apply(ctx: Context, config?: QuotaBoardConfigFields): void {
     const adapterService = new QuotaAdaptersService(ctx);
     const builtins = createBuiltInAdapters(ctx);
     ctx.effect(() => {
-        for (const adapter of builtins.adapters) adapterService.register(adapter);
+        for (const adapter of builtins.adapters) adapterService.registerBuiltin(adapter);
         return () => {
             void Promise.resolve(builtins.dispose()).catch(() => undefined);
         };

@@ -214,7 +214,8 @@ dsh plugin --profile web add dsh-quota-board
 外部 Host-only 适配器是一个普通的 DSH 插件包：在自己的 `apply(ctx)` 里通过 `ctx.quotaAdapters.register(adapter)` 注册即可。
 
 - **生命周期与隔离**：注册绑定调用方插件的 fiber，插件卸载时适配器自动注销，对应快照行立即失效、在途读取被取消；晚注册也会触发合并刷新，无需重挂宿主。
-- **冲突保护（fail-closed）**：重复的 adapter `id`、重复路由、重叠 `baseURLRules` 或重复 `rowGroup` 会在注册时直接拒绝，不破坏已有注册。
+- **外部之间冲突保护（fail-closed）**：外部适配器之间出现重复的 adapter `id`、重复/交叉路由（含 `familyOnlyRouteIds`）、重叠 `baseURLRules` 时会在注册时直接拒绝，不破坏已有注册。
+- **外部可覆盖内置适配器（本地热修）**：外部声明与内置适配器重叠的 `id`/`routeIds`/`familyOnlyRouteIds`/`baseURLRules` **不会冲突报错**，解析时**外部优先于内置**（只接管重叠的路由与规则，内置其余路由/规则继续生效）；外部插件禁用或卸载后自动回落到内置实现。`rowGroup` 仍保持全局唯一（内置适配器不使用 `rowGroup`）。覆盖内置时建议保持其 `id` 与 `match` 不变、只改 `read`/解析逻辑，上游发版后卸载本地补丁即可还原。
 - **传输自由**：适配器是受信任代码，可用 HTTP GET/POST、SDK 或 RPC；宿主负责路由匹配、凭据解析、调度与取消、结果白名单投影、脱敏、持久化与展示。公共类型从 `dsh-quota-board/contract` 导入。
 - **`rowGroup` 多路由合并**：同一共享账户的多条路由声明同一个 `rowGroup` 后，由宿主按 `match.routeIds` 顺序合并为**一次 `read(ctx)`、一行输出**，适配器无需自己维护多行或写供应商特例。
 - **公开边界**：只提供数据契约，不提供 UI DSL 或样式注入；徽标仅支持受白名单约束的纯文本与纯文本表格（自动脱敏与长度/行列上限保护）。

@@ -144,7 +144,12 @@ The title-bar GitHub icon is a per-browser `localStorage` preference: toggle **S
 
 ## Extending: public contract & bundled skill
 
-External Host-only adapters call `ctx.quotaAdapters.register(adapter)` inside `apply(ctx)` (import types from `dsh-quota-board/contract`). Registration is bound to the plugin fiber (auto-unregister on unload), enforces fail-closed conflict checks, supports shared-account `rowGroup` merging (one read, one row), and gives the adapter full transport freedom (HTTP/SDK/RPC).
+External Host-only adapters call `ctx.quotaAdapters.register(adapter)` inside `apply(ctx)` (import types from `dsh-quota-board/contract`). Registration is bound to the plugin fiber (auto-unregister on unload), supports shared-account `rowGroup` merging (one read, one row, and `rowGroup` names remain globally unique), and gives the adapter full transport freedom (HTTP/SDK/RPC).
+
+Conflict rules are two-tiered:
+
+- **External vs external — fail-closed**: duplicate adapter `id`, overlapping `routeIds`/`familyOnlyRouteIds`, or overlapping `baseURLRules` against another external adapter throw at registration without mutating existing entries.
+- **External overriding built-in — allowed and prioritized**: an external adapter that overlaps a built-in adapter's `id`, routes, or `baseURLRules` wins resolution for the overlapping routes/rules (the built-in's non-overlapping routes/rules keep working). Unloading or disabling the external plugin automatically falls back to the built-in adapter — no host restart or source edits needed. Keeping the built-in `id` and `match` while replacing `read`/parsing makes local hotfixes seamless.
 
 The bundled **`quota-adapter-authoring`** skill ships inside the package (`skills/quota-adapter-authoring/`) and works from installed packages — no git repository or source checkout required. It works even while polling is disabled (`enabled: false`):
 

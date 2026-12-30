@@ -13,7 +13,7 @@ const fakeCtx = { get: () => undefined };
 
 const builtins = createBuiltInAdapters(fakeCtx);
 const table = new QuotaAdapterTable();
-for (const adapter of builtins.adapters) table.register(adapter);
+for (const adapter of builtins.adapters) table.registerBuiltin(adapter);
 
 test('builtins: every provider has one implementation file under core/providers', () => {
     const files = readdirSync(new URL('../src/core/providers/', import.meta.url)).sort();

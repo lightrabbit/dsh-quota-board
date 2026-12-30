@@ -133,7 +133,7 @@ export interface AdapterRead {
 
 export interface QuotaAdapter {
   readonly apiVersion: 1
-  readonly id: string               // 稳定且唯一；同时作为计费族/别名归并名称
+  readonly id: string               // 外部之间唯一（与内置同名时外部覆盖内置）；同时作为计费族/别名归并名称
   readonly displayName: string
   readonly match: AdapterMatch
   readonly rowGroup?: string        // 多路由共享账户：一次 read/一行；未声明则每路由一行
@@ -166,18 +166,32 @@ export interface QuotaAdapterRegistry {
 - **校验 + 冲突 fail-closed**：结构非法、`apiVersion !== 1`、空 id/displayName、
   非函数 read、非法 `match`/`credential`、重复 `baseURLRules` 均抛
   `QuotaAdapterRegistrationError`（`invalid quota adapter: ...`）；
-- 重复适配器 `id`、同一路由 id（`routeIds` 与 `familyOnlyRouteIds` 均计入）、
-  同一主机上重叠的 `baseURLRules`（含空前缀或路径段前缀覆盖）抛错且**不改变**
-  已有注册；
+- **外部之间 fail-closed**：与其他已注册外部适配器重复 `id`、路由 id 交叉（`routeIds` 与
+  `familyOnlyRouteIds` 均计入）、同一主机上重叠的 `baseURLRules`（含空前缀或路径段前缀覆盖）
+  抛错且**不改变**已有注册；
 - `rowGroup` 若声明必须是非空字符串且不含首尾空白；同一 `rowGroup` 不能被多个
-  适配器声明（与 id/路由冲突一样 fail-closed，不改变已有注册）；
+  适配器声明（跨外部与内置全局唯一，冲突即抛错；当前内置适配器均不使用 `rowGroup`）；
+- **外部覆盖内置（分层优先级）**：外部适配器与内置适配器重叠的 `id`、`routeIds`、
+  `familyOnlyRouteIds` 或 `baseURLRules` 不抛错；内部解析索引按「外部优先于内置、同层先注册优先」
+  构建，因此：
+  - 外部只接管其**重叠声明**的部分（如只声明某一条 `routeIds` 时，内置其余路由仍由内置服务；
+    外部更窄的 `baseURLRules` 命中外部，未命中外部规则的 URL 仍按内置 `baseURLRules` 匹配）；
+  - `resolveAdapter` 对重叠路由返回外部适配器，`isFamilyOnlyRoute` 与 `familyForRoute` 同样按
+    最终生效归属计算（外部 `familyOnlyRouteIds` 也可暂停内置 exact 路由探测，反之亦然）；
+  - 外部 disposer 或外部插件 fiber 卸载后，注册项移除并重建索引，自动回落到内置实现；
+  - 覆盖内置时建议保持内置 `id` 与 `match` 不变，只替换 `read`/解析逻辑，使计费族折叠与行 id 一致。
 - 成功返回**幂等 disposer**；同时把注册绑定到**调用方 fiber**：调用方插件卸载时
   Cordis 自动运行清理；注册表提交后发出无历史重放的变更通知，宿主立即使注销行失效、
   取消在途读取，并以默认 25ms 短窗合并多次注册/注销为一次刷新，因此晚注册近实时生效，
   无需重挂 quota-board；初始内置适配器在服务订阅前注册，不形成刷新风暴；
+- 宿主内部另提供 `registerBuiltin(adapter)`（仅 `QuotaAdaptersService` / `QuotaAdapterTable`
+  类方法，不属于公开 `QuotaAdapterRegistry` 接口）：供包入口与回退表登记内置适配器；内置与内置之间
+  仍严格 fail-closed，若已有外部适配器占用了相同路由/id/规则则让位于外部；
 - `QuotaAdapterTable` 是纯内存注册表实现（供 Cordis 服务、宿主回退与测试共用），
   对外暴露 `list()`、`resolveAdapter(routeId, baseURL?)`、`familyForRoute(...)`、
   `isFamilyOnlyRoute(...)` 供宿主使用；这些不属于公开 `QuotaAdapterRegistry` 契约。
+  其中 `list()` 返回全部已注册项（含被外部覆盖的内置项）的注册顺序快照，有效解析结果以
+  `resolveAdapter`/`familyForRoute` 为准。
 
 ## 4. 内置适配器与文件边界
 
@@ -200,7 +214,7 @@ export interface QuotaAdapterRegistry {
 - `src/core/providers/schedule.ts`：内部 UTC+8 墙钟辅助（不是公共 `UsageRateSchedule`
   或任何 UI 契约）。
 - `src/core/projection.ts`：契约 → wire v1 的唯一单边界投影与白名单重建。
-- `src/core/adapter-registry.ts`：纯内存注册表与冲突校验。
+- `src/core/adapter-registry.ts`：纯内存注册表、同层冲突校验与外部优先的分层索引重建。
 - `src/core/http.ts`：内置适配器的默认 HTTP 辅助（受界定的超时/body 上限；测试
   可通过 `withBuiltinRuntime({ fetchImpl, now })` 注入，不进入公开契约）。
 - `src/core/adapter-internals.ts`：非公开内部符号（连接器认证、显式刷新），第三方

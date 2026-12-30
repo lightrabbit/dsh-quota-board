@@ -65,6 +65,18 @@ const registry: QuotaAdapterRegistry = {
         return () => undefined;
     },
 };
+// 覆盖内置适配器不新增字段：复用同一 `register` 签名，保持内置 `id` 与 `match` 只换 `read` 即可。
+const overrideBuiltinAdapter: QuotaAdapter = {
+    ...adapter,
+    id: 'example-builtin',
+    match: { routeIds: ['example-builtin'] },
+    async read(ctx: AdapterReadContext): Promise<AdapterRead> {
+        ctx.signal.throwIfAborted();
+        return { quotas: [pool] };
+    },
+};
+registry.register(overrideBuiltinAdapter);
+
 const subpathAdapter: SubpathQuotaAdapter = adapter;
 const subpathRegistry: SubpathRegistry = registry;
 const subpathBadge: SubpathProviderBadge = badge;

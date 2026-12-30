@@ -1,9 +1,10 @@
 /**
  * 可运行时增删的额度适配器注册表（纯内存，不含 Cordis 生命周期）。
  *
- * `QuotaAdaptersService` 在此表之上接入 Cordis 的调用方 fiber 生命周期；
- * 校验规则与冲突检查集中在这里，保证重复 `id`、重复路由声明或重叠的
- * `baseURLRules` 在写入前 `fail-closed`，且失败不改变已有注册。
+ * `QuotaAdaptersService` 在此表之上接入 Cordis 的调用方 fiber 生命周期。
+ * 同层冲突（外部之间、内置之间的重复 `id`、路由或重叠 `baseURLRules`）在写入前
+ * `fail-closed`，失败不改变已有注册；外部与内置声明重叠时允许共存，解析按
+ * 「外部优先于内置」取值，外部注销后自动回落到内置实现。`rowGroup` 始终全局唯一。
  *
  * @module dsh-quota-board/core/adapter-registry
  */
@@ -34,6 +35,7 @@ interface RegisteredEntry {
     readonly routeIds: readonly string[];
     readonly familyOnlyRouteIds: readonly string[];
     readonly rules: readonly NormalizedRule[];
+    readonly builtin: boolean;
     readonly rowGroup?: string;
 }
 
@@ -246,16 +248,28 @@ export class QuotaAdapterTable implements QuotaAdapterRegistry {
     }
 
     /**
-   * 校验并注册一个适配器。
-   *
-   * 任何 id/路由/baseURL 规则冲突或结构错误都会在写入前抛出；失败不会留下
-   * 部分注册。返回的清理函数幂等，可重复调用。
-   */
+     * 校验并注册一个外部适配器。
+     *
+     * 与其他外部适配器的 id/路由/baseURL 规则冲突、任何 rowGroup 冲突或结构错误
+     * 都会在写入前抛出；失败不会留下部分注册。与内置适配器重叠的声明不报错，
+     * 由本外部适配器优先解析。返回的清理函数幂等，可重复调用。
+     */
     register(adapter: QuotaAdapter): QuotaAdapterDisposer {
+        return this.add(adapter, false);
+    }
+
+    /**
+     * 注册内置适配器（供宿主入口/回退表使用，不属于公开 `QuotaAdapterRegistry` 契约）。
+     *
+     * 内置之间仍按冲突 fail-closed；若已有外部适配器声明了相同的路由/id/规则，
+     * 内置正常登记但在解析索引中让位于外部，外部注销后自动生效。
+     */
+    registerBuiltin(adapter: QuotaAdapter): QuotaAdapterDisposer {
+        return this.add(adapter, true);
+    }
+
+    private add(adapter: QuotaAdapter, builtin: boolean): QuotaAdapterDisposer {
         const shape = normalizeAdapter(adapter);
-        if (this.byId.has(shape.id)) {
-            throw new QuotaAdapterRegistrationError(`额度适配器 id 重复：${JSON.stringify(shape.id)}`);
-        }
         if (shape.rowGroup !== undefined) {
             for (const existing of this.entries) {
                 if (existing.rowGroup === shape.rowGroup) {
@@ -265,20 +279,26 @@ export class QuotaAdapterTable implements QuotaAdapterRegistry {
                 }
             }
         }
-        for (const routeId of [...shape.routeIds, ...shape.familyOnlyRouteIds]) {
-            const owner = this.exactRoutes.get(routeId) ?? this.familyOnlyRoutes.get(routeId);
-            if (owner !== undefined) {
-                throw new QuotaAdapterRegistrationError(
-                    `路由冲突：${JSON.stringify(routeId)} 已由适配器 ${JSON.stringify(owner.id)} 声明（新适配器 ${JSON.stringify(shape.id)}）`,
-                );
+        // 同层冲突 fail-closed；跨层（外部 vs 内置）允许重叠，由索引优先级裁决。
+        for (const existing of this.entries) {
+            if (existing.builtin !== builtin) continue;
+            if (existing.id === shape.id) {
+                throw new QuotaAdapterRegistrationError(`额度适配器 id 重复：${JSON.stringify(shape.id)}`);
             }
-        }
-        for (const rule of shape.rules) {
-            for (const existing of this.ruleEntries) {
-                if (rulesOverlap(rule, existing.rule)) {
+            for (const routeId of [...shape.routeIds, ...shape.familyOnlyRouteIds]) {
+                if (existing.routeIds.includes(routeId) || existing.familyOnlyRouteIds.includes(routeId)) {
                     throw new QuotaAdapterRegistrationError(
-                        `baseURL 规则冲突：${rule.host}${rule.pathPrefix}（适配器 ${shape.id}）与 ${existing.rule.host}${existing.rule.pathPrefix}（适配器 ${existing.entry.id}）重叠`,
+                        `路由冲突：${JSON.stringify(routeId)} 已由适配器 ${JSON.stringify(existing.id)} 声明（新适配器 ${JSON.stringify(shape.id)}）`,
                     );
+                }
+            }
+            for (const rule of shape.rules) {
+                for (const existingRule of existing.rules) {
+                    if (rulesOverlap(rule, existingRule)) {
+                        throw new QuotaAdapterRegistrationError(
+                            `baseURL 规则冲突：${rule.host}${rule.pathPrefix}（适配器 ${shape.id}）与 ${existingRule.host}${existingRule.pathPrefix}（适配器 ${existing.id}）重叠`,
+                        );
+                    }
                 }
             }
         }
@@ -289,13 +309,11 @@ export class QuotaAdapterTable implements QuotaAdapterRegistry {
             routeIds: shape.routeIds,
             familyOnlyRouteIds: shape.familyOnlyRouteIds,
             rules: shape.rules,
+            builtin,
             ...(shape.rowGroup !== undefined ? { rowGroup: shape.rowGroup } : {}),
         };
         this.entries.push(entry);
-        this.byId.set(entry.id, entry);
-        for (const routeId of entry.routeIds) this.exactRoutes.set(routeId, entry);
-        for (const routeId of entry.familyOnlyRouteIds) this.familyOnlyRoutes.set(routeId, entry);
-        for (const rule of entry.rules) this.ruleEntries.push({ entry, rule });
+        this.rebuildIndexes();
         this.publish('register', entry);
 
         let disposed = false;
@@ -303,26 +321,51 @@ export class QuotaAdapterTable implements QuotaAdapterRegistry {
             if (disposed) return;
             disposed = true;
             this.entries = this.entries.filter(item => item !== entry);
-            if (this.byId.get(entry.id) === entry) this.byId.delete(entry.id);
-            for (const routeId of entry.routeIds) {
-                if (this.exactRoutes.get(routeId) === entry) this.exactRoutes.delete(routeId);
-            }
-            for (const routeId of entry.familyOnlyRouteIds) {
-                if (this.familyOnlyRoutes.get(routeId) === entry) this.familyOnlyRoutes.delete(routeId);
-            }
-            for (let index = this.ruleEntries.length - 1; index >= 0; index -= 1) {
-                if (this.ruleEntries[index]?.entry === entry) this.ruleEntries.splice(index, 1);
-            }
+            this.rebuildIndexes();
             this.publish('unregister', entry);
         };
     }
 
-    /** 按注册顺序列出当前生效的适配器快照。 */
+    /**
+     * 按「外部优先于内置、同层先注册优先」重建全部解析索引。
+     *
+     * 索引只保存解析优先级最高的归属，不物理删除任何注册项：外部注销时从
+     * `entries` 移除自身并重建索引，内置未被覆盖的路由/规则始终留在表内。
+     */
+    private rebuildIndexes(): void {
+        this.byId.clear();
+        this.exactRoutes.clear();
+        this.familyOnlyRoutes.clear();
+        this.ruleEntries.length = 0;
+        const ordered = [
+            ...this.entries.filter(entry => !entry.builtin),
+            ...this.entries.filter(entry => entry.builtin),
+        ];
+        // exact 与 familyOnly 合并到同一占用表，避免外部 exact 命中内置 familyOnly 时
+        // isFamilyOnlyRoute 仍残留 true；再按归属拆分回两个互斥 Map。
+        const routeClaims = new Map<string, { entry: RegisteredEntry; familyOnly: boolean }>();
+        for (const entry of ordered) {
+            if (!this.byId.has(entry.id)) this.byId.set(entry.id, entry);
+            for (const routeId of entry.routeIds) {
+                if (!routeClaims.has(routeId)) routeClaims.set(routeId, { entry, familyOnly: false });
+            }
+            for (const routeId of entry.familyOnlyRouteIds) {
+                if (!routeClaims.has(routeId)) routeClaims.set(routeId, { entry, familyOnly: true });
+            }
+            for (const rule of entry.rules) this.ruleEntries.push({ entry, rule });
+        }
+        for (const [routeId, claim] of routeClaims) {
+            if (claim.familyOnly) this.familyOnlyRoutes.set(routeId, claim.entry);
+            else this.exactRoutes.set(routeId, claim.entry);
+        }
+    }
+
+    /** 按注册顺序列出全部已注册适配器快照（含被外部覆盖的内置项；路由解析请用 `resolveAdapter`）。 */
     list(): readonly QuotaAdapter[] {
         return this.entries.map(entry => entry.adapter);
     }
 
-    /** 按稳定 id 取回当前注册的适配器。 */
+    /** 按稳定 id 取回当前优先生效的适配器（同名时外部优先于内置）。 */
     adapterById(id: string): QuotaAdapter | undefined {
         return this.byId.get(id)?.adapter;
     }

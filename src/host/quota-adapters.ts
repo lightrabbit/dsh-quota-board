@@ -2,7 +2,8 @@
  * `ctx.quotaAdapters` Cordis 服务：对外暴露 `QuotaAdapterRegistry.register`，
  * 并把每次注册绑定到**调用方 fiber** 的生命周期。
  *
- * - 注册校验/冲突检查在 `QuotaAdapterTable` 内 fail-closed，失败不修改状态；
+ * - 外部之间的冲突校验在 `QuotaAdapterTable` 内 fail-closed，失败不修改状态；
+ *   外部与内置重叠时外部优先解析，外部卸载后自动回落到内置适配器；
  * - 返回的 disposer 幂等，并同时注销 Cordis effect；
  * - 调用方插件 fiber 卸载时，Cordis 自动运行该 effect 的清理，适配器随之从
  *   后续轮询中消失；
@@ -38,12 +39,27 @@ export class QuotaAdaptersService extends Service implements QuotaAdapterRegistr
     }
 
     /**
-   * 在调用方 fiber 的生命周期内注册一个适配器。
-   *
-   * 校验/冲突失败直接抛出且不留下注册；返回幂等 disposer。
-   */
+     * 在调用方 fiber 的生命周期内注册一个外部适配器。
+     *
+     * 与其他外部适配器冲突或结构非法时直接抛出且不留下注册；返回幂等 disposer。
+     */
     register(adapter: QuotaAdapter): QuotaAdapterDisposer {
-        const dispose = this.table.register(adapter);
+        return this.bindEffect(() => this.table.register(adapter), adapter);
+    }
+
+    /**
+     * 注册内置适配器（宿主内部使用，不属于外部适配器公共契约）。
+     *
+     * 与 `register` 一样绑定当前 Cordis effect 生命周期；与外部重叠时让位于外部。
+     */
+    registerBuiltin(adapter: QuotaAdapter): QuotaAdapterDisposer {
+        return this.bindEffect(() => this.table.registerBuiltin(adapter), adapter);
+    }
+
+    /** 绑定 disposer 到当前 Cordis 上下文 effect，并把 Cordis effect 注销与表注销合并成幂等函数。 */
+    private bindEffect(add: () => QuotaAdapterDisposer, adapter: QuotaAdapter): QuotaAdapterDisposer {
+        // 先执行表注册（内含结构校验），失败时直接抛出，不能在校验前读取 adapter.id。
+        const dispose = add();
         let effectDispose: (() => unknown) | undefined;
         try {
             // 经由 `ctx.quotaAdapters` 调用时，Cordis 的 traceable 代理会把

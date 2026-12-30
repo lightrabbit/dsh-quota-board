@@ -661,7 +661,7 @@ export class QuotaService {
                 ...(this.options.qwenworkSeamPath !== undefined ? { qwenworkSeamPath: this.options.qwenworkSeamPath } : {}),
             });
             const table = new QuotaAdapterTable();
-            for (const adapter of builtins.adapters) table.register(adapter);
+            for (const adapter of builtins.adapters) table.registerBuiltin(adapter);
             this.fallbackRegistry = table;
             this.fallbackDispose = builtins.dispose;
         }
