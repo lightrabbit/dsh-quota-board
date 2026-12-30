@@ -22,7 +22,7 @@ export const AUTHORING_SKILL_NAME = 'quota-adapter-authoring';
 
 /** 供模型在 skill 目录里匹配选用本 skill 的描述。 */
 export const AUTHORING_SKILL_DESCRIPTION
-    = '为 dsh-quota-board 编写、生成或验证外部 Host-only 供应商额度适配器插件：结合供应商接口事实、公开契约与已有参考实现生成独立 bundle，并用测试与 verify-adapter 脚本做机械验证。';
+    = '为 dsh-quota-board 编写、生成、覆盖或验证外部 Host-only 供应商额度适配器插件；公共供应商额度 API 变更时可检索上游 issue/PR 复用方案做本地覆盖补丁，并在用户授权下协同上游反馈与修复。';
 
 /** 随包发布的 skill 目录（相对引用的 `resourceBase`）。 */
 export const AUTHORING_SKILL_DIR = fileURLToPath(
@@ -39,7 +39,7 @@ export function createAuthoringSkill(): SkillRegistration {
     return {
         name: AUTHORING_SKILL_NAME,
         description: AUTHORING_SKILL_DESCRIPTION,
-        whenToUse: '当用户要求接入一个新供应商的额度/余额读取、生成外部额度适配器插件、或验证生成的 Host-only bundle 时使用。',
+        whenToUse: '当用户要求接入新供应商额度/余额读取、覆盖内置适配器打本地补丁、公共供应商额度 API 变更导致读数异常需要查上游 PR/issue 协同或本地热修、或验证生成的 Host-only bundle 时使用。',
         path: AUTHORING_SKILL_PATH,
         source: 'bundled',
         invocation: { modelInvocable: true, userInvocable: true },

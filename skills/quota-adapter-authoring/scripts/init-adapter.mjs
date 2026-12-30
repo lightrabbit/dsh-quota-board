@@ -105,7 +105,7 @@ function usage() {
 参数（只接受以上参数）：
   --target <dir>      新生成的目标目录（不存在或为空目录；不要放在插件安装目录内）
   --package <name>    生成的 Host-only bundle 包名
-  --adapter <id>      QuotaAdapter id（在注册表内唯一）
+  --adapter <id>      QuotaAdapter id（外部适配器之间唯一；与内置同名时覆盖内置）
   --display <name>    供应商显示名
   --route <id>        路由 id；多个路由可重复传入或用英文逗号分隔
   --env <NAME>        环境变量回落名（默认：QUOTA_API_KEY）
@@ -229,6 +229,7 @@ const replacements = {
   '{{CORDIS_RANGE_JSON}}': JSON.stringify(cordisRange),
   '{{HOST_PACKAGE_NAME_JSON}}': JSON.stringify(pluginManifest.name),
   '{{HOST_PACKAGE_RANGE_JSON}}': JSON.stringify(hostVersionRange(pluginManifest.version)),
+  '{{DSH_ENGINE_RANGE_JSON}}': JSON.stringify(pluginManifest.engines?.dsh ?? '>=0.3.0-rc.1 <0.5.0-0'),
   '{{ROUTE_IDS_JSON}}': JSON.stringify(parsed.routes),
   '{{ROUTE_IDS_TEXT}}': parsed.routes.join(', '),
   '{{ENV_FALLBACK_JSON}}': JSON.stringify([envName]),

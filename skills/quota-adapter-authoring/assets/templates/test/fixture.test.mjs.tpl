@@ -118,6 +118,11 @@ test('generated bundle: registers through real Cordis, reads once and unloads', 
       },
     })
     const quotaFiber = await root.plugin(quotaBoardPlugin, { enabled: false })
+    // 在加载本外部插件前记录各目标路由原有的解析结果：
+    // 若目标路由本来就有内置适配器，本插件就是「外部覆盖内置」，卸载后应回落到原内置而非 no-api。
+    const registry = root.get('quotaAdapters')
+    const beforeAdapters = new Map(ROUTE_IDS.map((id) => [id, registry.resolveAdapter(id)]))
+    const unadaptedRoutes = ROUTE_IDS.filter((id) => registry.resolveAdapter(id) === undefined && !registry.isFamilyOnlyRoute(id))
     const adapterFiber = await root.plugin(generatedPlugin)
 
     const seen = []
@@ -135,38 +140,59 @@ test('generated bundle: registers through real Cordis, reads once and unloads', 
       now: () => NOW,
     })
     const snapshot = await service.refresh(true)
-    assert.equal(snapshot.providers.length, 1, 'the attached routes produce one provider row')
-    const row = snapshot.providers[0]
-    const expectedDisplay = ROUTE_IDS.length === 1
-      ? DISPLAY_NAME
-      : `${DISPLAY_NAME} (${ROUTE_IDS.join(' / ')})`
-    assert.equal(row.providerId, ROUTE_IDS[0])
-    assert.equal(row.displayName, expectedDisplay)
-    assert.equal(row.status, 'ok')
-    assert.equal(row.credentialKind, 'env')
-    assert.equal(row.windows.length, 1)
-    assert.equal(row.windows[0].kind, 'rate')
-    assert.equal(row.windows[0].usedPercent, 20)
-    assert.equal(row.windows[0].windowLengthMs, 86_400_000)
-    assert.equal(row.windows[0].resetAtMs, RESET_AT)
-    assert.equal(seen.length, 1, 'rowGroup routes must be read once')
-    assert.equal(seen[0].url, ENDPOINT)
-    assert.equal(seen[0].init.method, 'GET')
-    assert.equal(seen[0].init.headers.authorization, `Bearer ${SYNTHETIC_KEY}`)
+    const effectiveAdapter = registry.resolveAdapter(ROUTE_IDS[0])
+    assert.notEqual(effectiveAdapter, undefined, 'generated adapter must be registered')
+    for (const id of ROUTE_IDS) {
+      assert.equal(registry.resolveAdapter(id), effectiveAdapter, `route ${id} must resolve to the external adapter (override included)`)
+    }
+    if (ROW_GROUP !== null) {
+      assert.equal(snapshot.providers.length, 1, 'rowGroup routes produce one provider row')
+    } else {
+      assert.equal(
+        snapshot.providers.filter((provider) => ROUTE_IDS.includes(provider.providerId)).length,
+        ROUTE_IDS.length,
+        'non-rowGroup routes each produce their own provider row',
+      )
+    }
+    const targetRows = snapshot.providers.filter((provider) => ROUTE_IDS.includes(provider.providerId))
+    const expectedDisplay = ROW_GROUP !== null && ROUTE_IDS.length > 1
+      ? `${DISPLAY_NAME} (${ROUTE_IDS.join(' / ')})`
+      : undefined
+    for (const row of targetRows) {
+      if (expectedDisplay !== undefined) assert.equal(row.displayName, expectedDisplay)
+      assert.equal(row.status, 'ok')
+      assert.equal(row.credentialKind, 'env')
+      assert.equal(row.windows.length, 1)
+      assert.equal(row.windows[0].kind, 'rate')
+      assert.equal(row.windows[0].usedPercent, 20)
+      assert.equal(row.windows[0].windowLengthMs, 86_400_000)
+      assert.equal(row.windows[0].resetAtMs, RESET_AT)
+    }
+    const expectedCalls = ROW_GROUP !== null ? 1 : ROUTE_IDS.length
+    assert.equal(seen.length, expectedCalls, 'rowGroup routes read once; non-group routes read once per route')
+    for (const call of seen) {
+      assert.equal(call.url, ENDPOINT)
+      assert.equal(call.init.method, 'GET')
+      assert.equal(call.init.headers.authorization, `Bearer ${SYNTHETIC_KEY}`)
+    }
     assert.equal(JSON.stringify(snapshot).includes(SYNTHETIC_KEY), false)
     assert.equal((await readFile(service.snapshotPath, 'utf8')).includes(SYNTHETIC_KEY), false)
 
-    // 卸载生成的插件 fiber 会自动注销它注册的适配器。
+    // 卸载生成的插件 fiber 会自动注销它注册的适配器：
+    // 覆盖内置的路由回落到原内置适配器；原本无适配器的路由回到 no-api。
     await adapterFiber.dispose()
     const after = await service.refresh(true)
+    for (const id of ROUTE_IDS) {
+      assert.equal(registry.resolveAdapter(id), beforeAdapters.get(id), `route ${id} must fall back to pre-load resolution after unload`)
+    }
     assert.deepEqual(
       after.providers
-        .filter((provider) => ROUTE_IDS.includes(provider.providerId))
+        .filter((provider) => unadaptedRoutes.includes(provider.providerId))
         .map((provider) => [provider.providerId, provider.status])
         .sort(),
-      ROUTE_IDS.map((id) => [id, 'no-api']).sort(),
+      unadaptedRoutes.map((id) => [id, 'no-api']).sort(),
     )
-    assert.equal(seen.length, 1, 'the unloaded adapter is not called again')
+    assert.equal(seen.filter((call) => call.url === ENDPOINT).length, expectedCalls, 'the unloaded external endpoint is not called again')
     assert.equal(ADAPTER_ID.length > 0, true)
     assert.equal(ROW_GROUP === null || typeof ROW_GROUP === 'string', true)
     service.dispose()

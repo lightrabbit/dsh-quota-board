@@ -63,6 +63,7 @@ const requiredSkillFiles = [
     'scripts/verify-adapter.mjs',
     'references/contract.md',
     'references/testing.md',
+    'references/upstream-change.md',
     'assets/templates/package.json.tpl',
     'assets/templates/cordis.patch.yml.tpl',
     'assets/templates/src/index.js.tpl',

@@ -151,6 +151,8 @@ Conflict rules are two-tiered:
 - **External vs external — fail-closed**: duplicate adapter `id`, overlapping `routeIds`/`familyOnlyRouteIds`, or overlapping `baseURLRules` against another external adapter throw at registration without mutating existing entries.
 - **External overriding built-in — allowed and prioritized**: an external adapter that overlaps a built-in adapter's `id`, routes, or `baseURLRules` wins resolution for the overlapping routes/rules (the built-in's non-overlapping routes/rules keep working). Unloading or disabling the external plugin automatically falls back to the built-in adapter — no host restart or source edits needed. Keeping the built-in `id` and `match` while replacing `read`/parsing makes local hotfixes seamless.
 
+For public AI providers whose official quota API changes, the bundled skill follows a community-first workflow ([`references/upstream-change.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/references/upstream-change.md)): check upstream issues and PRs first; if an unmerged PR already solves it, turn that PR's approach into a local overriding adapter plugin right away and — only with your permission — give the PR a 👍 or leave usage feedback; if there is no ready fix, ask for your authorization before filing an issue or a pull request (pushing only to your own fork), while also delivering the fix as a local override plugin so you are not blocked waiting for a release.
+
 The bundled **`quota-adapter-authoring`** skill ships inside the package (`skills/quota-adapter-authoring/`) and works from installed packages — no git repository or source checkout required. It works even while polling is disabled (`enabled: false`):
 
 ```bash

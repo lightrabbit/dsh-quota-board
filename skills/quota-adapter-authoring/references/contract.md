@@ -24,7 +24,8 @@ interface QuotaAdapter {
 }
 ```
 
-- `id` 在注册表内唯一；`match.routeIds` 是路由匹配和顺序的唯一来源。
+- `id` 在外部适配器之间必须唯一；与内置适配器同名时覆盖内置同名项（解析外部优先，卸载外部后恢复内置）。
+  `match.routeIds` 是精确路由匹配和顺序的唯一来源。
 - `baseURLRules` 只做可信 HTTPS baseURL 匹配，不是网络白名单/沙箱。
 - `rowGroup` 见第 4 节；`credential.envFallback` 是同账户环境变量回落的候选名。
 
@@ -125,15 +126,23 @@ const adapter: QuotaAdapter = {
   不要把请求头或原始响应中的凭据回显。宿主会再做一次脱敏，但适配器也不能主动泄漏。
 - 在插件入口用 `inject = ['quotaAdapters']`，`apply(ctx)` 内调用
   `ctx.quotaAdapters.register(createAdapter())`；注册绑定当前 fiber，卸载自动注销。
-- 重复 adapter id、重复/冲突路由、重叠 baseURL 规则、非法结构或重复 rowGroup 都会
-  fail-closed 抛错。
+- 冲突与覆盖分两层：
+  - **外部之间 fail-closed**：与其他外部适配器重复 `id`、路由交叉（`routeIds`/`familyOnlyRouteIds`）、
+    重叠 `baseURLRules` 或结构非法都会抛错，且不改动已有注册。
+  - **外部覆盖内置**：与内置适配器重叠的 `id`/`routeIds`/`familyOnlyRouteIds`/`baseURLRules`
+    **不会抛错**；解析时外部优先于内置，且只接管重叠部分（内置未重叠的路由与 baseURL 规则继续生效）。
+    外部 disposer 执行或外部插件 fiber 卸载后自动回落到内置实现。
+- `rowGroup` 始终全局唯一（与内置或其他外部重名都会抛错；内置适配器不使用 `rowGroup`）。
+- 覆盖内置适配器时建议保持内置的 `id`、`match`（含 `baseURLRules`、`familyOnlyRouteIds`）与
+  `credential` 策略不变，只替换 `read`/解析逻辑，这样计费族折叠、行 id 与凭据解析行为与原内置一致。
 
 ## 6. 最小投影检查
 
 在生成项目的测试里，用真实 Cordis 根插件提供 `quotaAdapters`、调用
 `QuotaService.refresh` 后断言：
 
-- 路由只解析为一行；成功时 `status: 'ok'`，卸载插件后下一轮回到 `no-api`；
+- 目标路由生效时解析到外部适配器；成功时 `status: 'ok'`；卸载插件后每条路由的解析结果回到
+  加载前状态（覆盖内置时回到内置适配器，原本无适配器的普通路由回到 `no-api`）；
 - `rowGroup` 场景只发生一次 fetch/read；
 - 快照 JSON 与持久化文件中不含合成凭据值；
 - `periodic`/`pool` 字段与 `usedPercent` 推导符合第 2 节。

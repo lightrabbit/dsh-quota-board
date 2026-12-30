@@ -25,6 +25,13 @@ node "$SKILL_DIR/scripts/verify-adapter.mjs" --target "$TARGET"
 共享账户多路由时，init 追加重复 `--route`（或逗号分隔的列表）和 `--rowGroup <group>`；
 生成测试会检查一次 read、一行输出与卸载注销。
 
+**覆盖内置适配器时**：`--adapter` 传被覆盖内置的 `id`。如果内置有多条 `routeIds` 但本身
+**没有** `rowGroup`（各路由独立成行），不要为了绕过 init 的「多 `--route` 必填 `--rowGroup`」
+保护而编造 `rowGroup`——可以先用一条主 `--route` 生成骨架，再在 `src/adapter.js` 中把 `ROUTE_IDS`
+与 `match`（含 `baseURLRules`、`familyOnlyRouteIds` 等）直接改为该内置适配器的完整声明。
+生成模板测试按 `ROW_GROUP` 是否为 `null` 自动适配「一次合并读取」或「每路由一次读取」，
+并按加载前是否已有内置适配器自动验证卸载后是回落到内置还是回到 `no-api`。
+
 ## 2. init 的安全拒绝行为
 
 - 只接受 `--target`、`--package`、`--adapter`、`--display`、`--route`、`--env`、
@@ -34,6 +41,7 @@ node "$SKILL_DIR/scripts/verify-adapter.mjs" --target "$TARGET"
   防止污染或破坏已安装的插件；放到工作区或用户目录下的独立位置即可。
 - 多个 `--route` 未给 `--rowGroup` 时拒绝，避免把共享账户误拆成多行。
 - init 只注入包/适配器/显示名/路由/env/rowGroup/目标元数据与宿主包路径、peer 依赖范围；
+  生成清单同时携带与宿主一致的 `engines.dsh`（供 DSH 安装门禁按 DSH 版本校验；门禁不读 `engines.node`）；
   模板里的端点与响应形状只是合成占位，必须由创作者按目标供应商真实接口规格替换。
 
 ## 3. verify 的机械检查
@@ -70,6 +78,6 @@ verify 不访问网络、不读取真实凭据、不安装生成插件、不调�
 
 ## 5. 完成标准
 
-- 生成项目的测试通过（真实 Cordis 注册测试：一条/一组合并行、卸载注销、一次 read、凭据零回显）；
+- 生成项目的测试通过（真实 Cordis 注册测试：一条/一组合并行、外部覆盖生效、卸载后回落到加载前解析、凭据零回显）；
 - `node scripts/verify-adapter.mjs --target <dir>` 退出码 0；
 - 目标位于宿主插件目录之外的独立目录，未覆盖已有文件；代码中的接口字段来自真实规格而非编造。

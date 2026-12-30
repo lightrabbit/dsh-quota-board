@@ -385,7 +385,8 @@ button 内部（作为兄弟节点，点击徽标不会折叠行）。**不展�
 ### 7.1 内置创作 skill（`quota-adapter-authoring`）
 
 - 包内资源位于 `skills/quota-adapter-authoring/`：`SKILL.md`（中文适配器编写流程，
-  <200 行）、`references/`（只解释公共契约/周期池/badges/table/rowGroup/凭据/测试）、
+  <200 行）、`references/`（公共契约/周期池/badges/table/rowGroup/凭据/测试，以及
+  `upstream-change.md` 的公共供应商 API 变更上游协同流程）、
   `assets/templates/`（Host-only bundle 模板）、`scripts/init-adapter.mjs` 与
   `scripts/verify-adapter.mjs`；`package.json` 的 `files` 包含 `skills/`，并通过
   `./skills/*` 导出。
@@ -394,15 +395,25 @@ button 内部（作为兄弟节点，点击徽标不会折叠行）。**不展�
   true`、`userInvocable: true`，`resourceBase` 指向打包的
   `skills/quota-adapter-authoring/` 目录）；`enabled: false` 时仍可发现，没有
   skills 服务的组合不影响插件其他功能，卸载插件时自动注销。
-- 生成器只注入 `package/adapter/display/route/env/rowGroup/target` 等元数据；模板中的
+- 生成器只注入 `package/adapter/display/route/env/rowGroup/target` 等元数据，并在生成清单写入与宿主一致的
+  `engines.dsh`（DSH 兼容门禁只认 `engines.dsh`/`@deepseek-ai/dsh*` peer，不读 `engines.node`）；模板中的
   `https://api.example.test/v1/quota` 与响应形状是合成占位，不包含任何供应商 API
   语义。默认拒绝覆盖非空目录、拒绝在宿主插件包目录内部生成、拒绝多路由缺少 `rowGroup`。
 - 创作者主要在生成目录的 `src/adapter.js` 与 `test/fixture.test.mjs` 编写逻辑与测试，
   特殊签名/传输也可调整 `src/http.js` 或新增辅助模块；生成项目的
   `test/fixture.test.mjs` 用真实 Cordis 根插件 + 假 fetch 验证注册、行展示、一次
-  read/一行（`rowGroup`）、卸载注销与凭据零回显。`verify-adapter.mjs` 机械检查
+  read/一行（`rowGroup`）或每路由一次 read（无 `rowGroup`）、生效期外部解析优先、
+  卸载后回落到加载前解析（覆盖内置时恢复内置，原本无适配器的回 `no-api`）与凭据零回显。
+  同一模板因此同时支持「新增外部适配器」和「覆盖内置适配器的本地补丁插件」。`verify-adapter.mjs` 机械检查
   必需文件/syntax/生成项目测试（直接用 Node `--test` 运行）/凭据形态（不打印命中值）/
   宿主包 `dist/` 与 `skills/` 指纹未变，不依赖 `npm` 或 git 仓库。
+- **公共供应商额度 API 变更协同（`references/upstream-change.md`）**：当目标接口变更属于面向公众的
+  AI 供应商官方接口（非用户私有网关改动）时，skill 指导 agent 先只读检索上游仓库
+  `lightrabbit/dsh-quota-board` 的 issue 与 PR：有未合并相关 PR 时把其方案移植为本地外部覆盖插件
+  立即恢复使用，并在**用户明确授权后**给 PR 点 👍（`issues/<n>/reactions` 的 `+1`）或评论本地实测反馈；
+  无现成方案时先请用户授权提 issue 或在隔离源码工作区改上游适配器、跑 `verify`、推送用户 fork 提 PR，
+  并同步把同一修复落地为本地覆盖插件。任何 GitHub 写操作都必须先经用户授权且文案脱敏确认；skill
+  资源仍不含具体供应商 URL/字段，仅允许上游仓库自身链接。
 - 技能资源自身不包含具体供应商的 URL、响应、价格或历史实现；使用时允许参考供应商官方
   文档、SDK 与宿主包内 `dist/` 的成熟适配器实现，以目标接口真实事实为准、不编造字段。
   命令与参数以 skill 内 `SKILL.md`/`references/testing.md` 为准。

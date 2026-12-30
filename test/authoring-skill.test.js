@@ -110,6 +110,7 @@ test('skill resources: short Chinese manual, hard stop conditions, no supplier-s
         'scripts/verify-adapter.mjs',
         'references/contract.md',
         'references/testing.md',
+        'references/upstream-change.md',
         'assets/templates/package.json.tpl',
         'assets/templates/cordis.patch.yml.tpl',
         'assets/templates/src/index.js.tpl',
@@ -128,6 +129,9 @@ test('skill resources: short Chinese manual, hard stop conditions, no supplier-s
         '--rowGroup',
         'dist/core/providers',
         '不要修改已安装的宿主插件目录',
+        'references/upstream-change.md',
+        '外部优先于内置',
+        '未经用户允许绝不点赞或评论',
     ]) {
         assert.ok(manual.includes(phrase), `SKILL.md is missing expected guidance: ${phrase}`);
     }
@@ -154,7 +158,16 @@ test('skill resources: short Chinese manual, hard stop conditions, no supplier-s
         }
         for (const match of content.matchAll(/https?:\/\/[^\s)'"`]+/g)) {
             const host = new URL(match[0]).hostname;
-            assert.ok(host === 'api.example.test' || host.endsWith('.test'), `${file.rel} contains non-synthetic URL ${match[0]}`);
+            // 允许本插件上游仓库自身的 issue/PR 链接（社区协同流程需要），但仍禁止任何供应商或第三方 URL。
+            const isUpstreamRepoUrl = host === 'github.com'
+                && match[0].startsWith('https://github.com/lightrabbit/dsh-quota-board');
+            const isUpstreamApiUrl = host === 'api.github.com'
+                && (match[0].startsWith('https://api.github.com/repos/lightrabbit/dsh-quota-board')
+                    || match[0].startsWith('https://api.github.com/search/issues'));
+            assert.ok(
+                host === 'api.example.test' || host.endsWith('.test') || isUpstreamRepoUrl || isUpstreamApiUrl,
+                `${file.rel} contains non-synthetic and non-upstream URL ${match[0]}`,
+            );
         }
     }
 });
@@ -229,6 +242,7 @@ test('skill init: generates a fully synthetic Host-only bundle whose production 
         assert.equal(pkg.name, 'quota-adapter-synthetic');
         assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
         assert.equal(pkg.dsh.client, undefined);
+        assert.equal(pkg.engines.dsh, '>=0.3.0-rc.1 <0.5.0-0', 'generated manifest inherits host engines.dsh for DSH version gate');
         assert.equal(pkg.peerDependencies['dsh-quota-board'] !== undefined, true);
         assert.match(pkg.peerDependencies['dsh-quota-board'], /^>=\d+\.\d+\.\d+.* <1\.0\.0$/, 'peer range follows the host version without a hardcoded ceiling');
         const adapter = await readFile(join(target, 'src/adapter.js'), 'utf8');
@@ -250,6 +264,61 @@ test('skill init: generates a fully synthetic Host-only bundle whose production 
 
         const verify = runNode(VERIFY_SCRIPT, ['--target', target], { env: { DSH_QUOTA_BOARD_ROOT: ROOT } });
         assert.equal(verify.status, 0, `verify failed:\n${verify.stdout}\n${verify.stderr}`);
+        assert.match(verify.stdout, /verify-adapter: 校验通过/);
+    }
+    finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('skill override: generated bundle overrides a single-route built-in adapter and restores it after unload', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'quota-authoring-override-one-'));
+    const target = join(dir, 'override-one');
+    try {
+        const init = runNode(INIT_SCRIPT, initArgs(target, {
+            package: 'quota-adapter-override-one',
+            adapter: 'kimi-coding',
+            display: 'Kimi For Coding Hotfix',
+            route: ['kimi-coding'],
+            env: 'QUOTA_API_KEY',
+            rowGroup: undefined,
+        }));
+        assert.equal(init.status, 0, `init failed:\n${init.stdout}\n${init.stderr}`);
+
+        const verify = runNode(VERIFY_SCRIPT, ['--target', target], { env: { DSH_QUOTA_BOARD_ROOT: ROOT } });
+        assert.equal(verify.status, 0, `override verify failed:\n${verify.stdout}\n${verify.stderr}`);
+        assert.match(verify.stdout, /verify-adapter: 校验通过/);
+    }
+    finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('skill override: expanding a non-rowGroup built-in multi-route match in adapter.js still passes verify', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'quota-authoring-override-multi-'));
+    const target = join(dir, 'override-multi');
+    try {
+        const init = runNode(INIT_SCRIPT, initArgs(target, {
+            package: 'quota-adapter-override-multi',
+            adapter: 'deepseek',
+            display: 'DeepSeek Hotfix',
+            route: ['deepseek'],
+            env: 'DEEPSEEK_API_KEY',
+            rowGroup: undefined,
+        }));
+        assert.equal(init.status, 0, `init failed:\n${init.stdout}\n${init.stderr}`);
+
+        // 模拟创作者按 SKILL.md 指引把单路由骨架扩展为内置完整的非 rowGroup 多路由声明。
+        const adapterPath = join(target, 'src', 'adapter.js');
+        const originalAdapter = await readFile(adapterPath, 'utf8');
+        assert.ok(originalAdapter.includes('export const ROUTE_IDS = ["deepseek"]'));
+        await writeFile(adapterPath, originalAdapter.replace(
+            'export const ROUTE_IDS = ["deepseek"]',
+            'export const ROUTE_IDS = ["deepseek", "deepseek-official"]',
+        ));
+
+        const verify = runNode(VERIFY_SCRIPT, ['--target', target], { env: { DSH_QUOTA_BOARD_ROOT: ROOT } });
+        assert.equal(verify.status, 0, `multi-route override verify failed:\n${verify.stdout}\n${verify.stderr}`);
         assert.match(verify.stdout, /verify-adapter: 校验通过/);
     }
     finally {

@@ -27,7 +27,7 @@
 2. **不只给人看，agent 自己也会算预算**
    内置只读工具 **`query_model_quota`**：模型能直接查询剩余额度、配速预算、距重置倒计时、模型单价与套餐倍率，自己决定「现在该不该放开跑大任务」。采用**渐进式披露**：默认概览不带价格表，不浪费模型上下文；需要哪家价格再点名展开。
 3. **和 DSH 自身一样，agent 也能给它「写插件」**
-   DSH 的魅力在于用插件扩展自己、让 agent 自己写插件；Quota Board 把同一套自举能力内置进了面板：开箱即有 **15 个内置适配器覆盖 11 个供应商家族**，遇到还没支持的新供应商，**不用提 issue 等作者更新**——开放的 **`quotaAdapters` 热插拔服务**、**`dsh-quota-board/contract` 公开类型契约**，加上随包内置的 **`quota-adapter-authoring` skill**（自带脚手架与离线 `verify` 机械验证），可以让当前会话的 agent **现场给这个插件写一个外部 Host-only 适配器插件**，离线测试验证通过后装进看板就能跑；生成的插件也是标准 Cordis 插件，卸载即自动注销、无残留（已在隔离实例中真机验证过生成插件热加载激活与热卸载）。
+   DSH 的魅力在于用插件扩展自己、让 agent 自己写插件；Quota Board 把同一套自举能力内置进了面板：开箱即有 **15 个内置适配器覆盖 11 个供应商家族**，遇到还没支持的新供应商，**不用提 issue 等作者更新**——开放的 **`quotaAdapters` 热插拔服务**、**`dsh-quota-board/contract` 公开类型契约**，加上随包内置的 **`quota-adapter-authoring` skill**（自带脚手架与离线 `verify` 机械验证），可以让当前会话的 agent **现场给这个插件写一个外部 Host-only 适配器插件**，离线测试验证通过后装进看板就能跑；外部适配器还能**直接覆盖内置适配器**（同路由/规则外部优先、卸载自动恢复内置），供应商官方额度 API 变更时 skill 还会引导 agent **先查上游 issue/PR 复用未合并方案做本地热修，再经你授权给 PR 点赞/反馈或提 issue/PR**，避免每个用户重复造轮子。生成的插件也是标准 Cordis 插件，卸载即自动注销、无残留（已在隔离实例中真机验证过生成插件热加载激活与热卸载）。
 4. **对上游克制：为大规模安装设计**
    默认 **15 分钟固定低频兜底**（绝不按用量百分比自动加速），**只有正在调用某家模型时才加速刷新这一家**（60 秒节流 + 60 秒防抖，共享账户合并成一次读取）；前端只读宿主快照，走 **`ETag` 条件长轮询**，面板不动就不给上游发请求。单适配器默认 **45 秒看门狗**，一家卡住只标该行过期、保留上一轮正常数字，不拖垮整板。
 5. **诚实不编造，凭据零落盘，原生融入宿主**
@@ -241,6 +241,16 @@ node "$SKILL_DIR/scripts/verify-adapter.mjs" --target "./quota-adapters/<package
 ```
 
 `verify-adapter.mjs` 会检查必需文件与清单、JS 语法、硬编码凭据形态（**只报文件行号、绝不回显密钥值**），并直接用当前 Node 运行生成项目的真实 Cordis 注册测试（无需 `npm install`），同时校验宿主插件包未被改动。完整流程见随包的 [`skills/quota-adapter-authoring/SKILL.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/SKILL.md)。
+
+### 供应商额度 API 变更时：社区协同 + 本地热修
+
+内置供应商的官方额度 API 发生变化时，不用干等作者发版、也不必每个用户各自重复适配。skill 内置了完整的上游协同流程（详见 [`skills/quota-adapter-authoring/references/upstream-change.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/references/upstream-change.md)）：
+
+1. **先判断是否公共 AI 供应商官方接口变更**：用户自建网关/内网代理的私有改动直接本地适配，不去打扰上游公共 issue/PR。
+2. **先查重上游 `lightrabbit/dsh-quota-board` 的 Issues 与 PRs**（只读查询）：
+   - **已有未合并的相关 PR**：agent 把该 PR 的方案提炼成本地外部覆盖插件（保持内置 `id`/`match`，只替换新接口取数与解析逻辑），离线 `verify` 通过后交给你安装，**立刻覆盖内置恢复读数**；**经你明确允许后**，agent 还可以给这个 PR 点 👍 或在评论区留下你的本地实测反馈。
+   - **没有现成 PR（或只有 issue）**：agent 会先征求你授权，再向上游提交 **issue 或修复 PR**（在隔离源码工作区改内置适配器、补齐测试、跑门禁后推到你自己的 fork，绝不直推上游 master）；授权提 PR 时还会**同步把同一修复落地为本地覆盖插件**，让你不用等维护者合并就能先用上。
+3. **所有 GitHub 写操作（点赞、评论、issue、PR、推送）都必须先经你授权**，发送文案先给你确认并脱敏；agent 也不会自动安装本地插件或重启宿主。等上游正式版发布并升级后，卸载这个本地覆盖插件即可回到内置实现。
 
 ---
 

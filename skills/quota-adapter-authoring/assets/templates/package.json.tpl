@@ -17,6 +17,9 @@
   "scripts": {
     "test": "node --test test/fixture.test.mjs"
   },
+  "engines": {
+    "dsh": {{DSH_ENGINE_RANGE_JSON}}
+  },
   "dsh": {
     "manifestVersion": 1,
     "bundle": {
