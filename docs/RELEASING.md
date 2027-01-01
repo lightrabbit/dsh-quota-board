@@ -57,7 +57,7 @@ pnpm run release:prepare -- 0.3.0-rc.2
 pnpm run release:prepare -- patch
 ```
 
-`scripts/prepare-release.mjs` 会依次检查：工作区干净、当前分支为 `master`、`commit.gpgsign=true` 且 `gpg.format=ssh`、远端 `master` 没有本地未包含的提交、本地新增提交与 HEAD 均签名有效；然后跑 `pnpm install --frozen-lockfile` 和 `pnpm run verify`（类型检查 + 严格 ESLint + 构建 + 全部离线测试 + 打包检查），确认本地与远端都没有同名 tag、npm registry 上该版本返回 404 未占用，再更新 `package.json` 版本号、创建 SSH 签名提交 `chore(release): 发布 vX.Y.Z` 与签名 annotated tag 并本地验签（版本号必须严格高于当前版本，禁止回退或重发同版本）。**该脚本不会自动修改 `CHANGELOG.md`**：运行前先把目标版本的 `## [X.Y.Z]` 段落写好并提交（CI 候选阶段会检查该段落存在且非空）。
+`scripts/prepare-release.mjs` 会依次检查：工作区干净、当前分支为 `master`、`commit.gpgsign=true` 且 `gpg.format=ssh`、远端 `master` 没有本地未包含的提交、本地新增提交与 HEAD 均签名有效；然后跑 `pnpm install --frozen-lockfile --ignore-scripts`（跳过构建脚本与重复 prepare）和 `pnpm run verify`（类型检查 + 严格 ESLint + 构建 + 全部离线测试 + 打包检查），确认本地与远端都没有同名 tag、npm registry 上该版本返回 404 未占用，再更新 `package.json` 版本号、创建 SSH 签名提交 `chore(release): 发布 vX.Y.Z` 与签名 annotated tag 并本地验签（版本号必须严格高于当前版本，禁止回退或重发同版本）。**该脚本不会自动修改 `CHANGELOG.md`**：运行前先把目标版本的 `## [X.Y.Z]` 段落写好并提交（CI 候选阶段会检查该段落存在且非空）。
 
 审查后**严格分两步推送（必须先推 `master` 再推 tag）**：
 

@@ -104,7 +104,9 @@ async function main() {
         }
     }
 
-    execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: root, stdio: 'inherit' });
+    // 与 ci.yml 一致跳过生命周期脚本：避免 pnpm 11 因 esbuild postinstall 未在白名单报
+    // ERR_PNPM_IGNORED_BUILDS，也避免根包 prepare 在随后的 verify 前重复构建一遍。
+    execFileSync('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts'], { cwd: root, stdio: 'inherit' });
     execFileSync('pnpm', ['run', 'verify'], { cwd: root, stdio: 'inherit' });
 
     const pkgPath = resolve(root, 'package.json');
