@@ -12,10 +12,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/panel-preview-dark.png">
-  <img src="./assets/panel-preview-light.png" width="416" alt="Quota Board preview: DeepSeek over-pace in red, Kimi on pace, GLM peak badge, QwenWork credit balance">
+  <img src="./assets/panel-preview-light.png" width="416" alt="Quota Board preview: Quota Panel header with GitHub link, DeepSeek API balance collapsed summary, kimi-coding monthly window over-pace in red, minimax-cn collapsed summary, and zai-coding-cn pace lines">
 </picture>
 
-<sub>Preview rendered with the real `QuotaPanel` component and official design tokens (synthetic demo data). Fill = usage; tick line = time elapsed. Red means over pace (usage ahead of time).</sub>
+<sub>Preview rendered with the real QuotaPanel component and official design tokens (synthetic demo data). Fill = usage; tick line = time elapsed. Kimi Coding's monthly window is burning faster than time (41.73%, red) while its 5-hour and GLM windows stay on pace; DeepSeek is balance-only (inline amount when collapsed), and unconfigured providers fold into the title hover tooltip.</sub>
 
 ---
 
@@ -197,6 +197,7 @@ node "$SKILL_DIR/scripts/verify-adapter.mjs" --target ./quota-adapters/<pkg>
 - [Design baseline (historical)](./DESIGN.md) (Chinese)
 - [Authoring skill](../skills/quota-adapter-authoring/SKILL.md)
 - [Adapter example bundle](../examples/host-only-adapter-bundle/README.md)
+- [CHANGELOG](../CHANGELOG.md) (Chinese)
 
 ## Development
 

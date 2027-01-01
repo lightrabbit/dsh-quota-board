@@ -13,10 +13,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lightrabbit/dsh-quota-board/master/docs/assets/panel-preview-dark.png">
-  <img src="https://raw.githubusercontent.com/lightrabbit/dsh-quota-board/master/docs/assets/panel-preview-light.png" width="416" alt="额度面板预览：DeepSeek 超配速标红、Kimi 正常节奏、GLM 峰时徽标与折叠摘要、QwenWork 积分余额">
+  <img src="https://raw.githubusercontent.com/lightrabbit/dsh-quota-board/master/docs/assets/panel-preview-light.png" width="416" alt="额度面板预览：「额度面板」标题与 GitHub 入口，DeepSeek 余额收起摘要、Kimi Coding 月窗口超配速标红、MiniMax 折叠摘要与 GLM 额度窗口配速线">
 </picture>
 
-<p align="left"><sub>预览图由真实的 QuotaPanel 组件与官方设计令牌渲染（读数为合成演示数据）。进度条是用量，竖线是配速线：DeepSeek 5 小时窗口用得比时间快（已标红），Kimi Coding 的蓝条仍在安全节奏内。</sub></p>
+<p align="left"><sub>预览图由真实的 QuotaPanel 组件与官方设计令牌渲染（读数为合成演示数据）。进度条是用量，竖线是配速线：Kimi Coding 每月窗口用得比时间快（41.73% 已标红），5 小时与 GLM 窗口仍在安全节奏内；DeepSeek 为纯余额（收起行内联显示金额摘要），无凭据 / 无接口供应商收进标题悬停提示。</sub></p>
 
 ---
 
@@ -292,6 +292,7 @@ npm/包名是 `dsh-quota-board`，而运行期 Loader 行 id 叫 `quota-board`�
 - [`docs/DESIGN.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/DESIGN.md) —— 早期设计基线（历史演进记录；与现行实现冲突时以 `DETAIL.md` / `ADAPTERS.md` / 本 README 为准）
 - [`skills/quota-adapter-authoring/SKILL.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/skills/quota-adapter-authoring/SKILL.md) —— 外部适配器生成 skill 手册
 - [`examples/host-only-adapter-bundle/`](https://github.com/lightrabbit/dsh-quota-board/blob/master/examples/host-only-adapter-bundle/README.md) —— 默认不安装的外部适配器示例包
+- [`CHANGELOG.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/CHANGELOG.md) —— 版本更新记录、变更分组与升级提示
 - [`docs/RELEASING.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/docs/RELEASING.md) —— 发布手册：签名 tag、CI 候选包校验、人工审批与 npm OIDC provenance
 - [`AGENTS.md`](https://github.com/lightrabbit/dsh-quota-board/blob/master/AGENTS.md) —— 开发约定、术语表、代码风格与提交规范
 
