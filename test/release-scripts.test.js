@@ -12,7 +12,7 @@ import test from 'node:test';
 
 import { parseReleaseSpec, resolveNextVersion } from '../scripts/prepare-release.mjs';
 import { buildPublishArgs, PUBLISH_DIST_TAG, queryRegistryVersion, tarballFileName, verifyPackage } from '../scripts/publish-candidate.mjs';
-import { checkPackedManifest, collectRelativeLinks, repositorySlug, verifyCandidateTarball } from '../scripts/verify-release.mjs';
+import { buildReleaseNotes, checkPackedManifest, collectRelativeLinks, extractChangelogSection, repositorySlug, verifyCandidateTarball } from '../scripts/verify-release.mjs';
 
 // 造一个符合 npm 目录布局（package/...）的合成 tgz，避免测试触发真实 npm pack 或构建。
 function makeFakeTarball(dir, name, version, files = ['package.json']) {
@@ -140,6 +140,7 @@ function goodPackFiles() {
         'package.json',
         'docs/API.md',
         'README.md',
+        'CHANGELOG.md',
         'LICENSE',
     ];
 }
@@ -188,6 +189,9 @@ test('发布脚本：打包清单必须含运行时与 skill 文件、README 相
         missingSkillPack.files = missingSkillPack.files.filter(f => f.path !== skillFile);
         assert.throws(() => checkPackedManifest(missingSkillPack, { pkg, readmeText, repoFiles }), /缺少必要文件/);
     }
+    const missingChangelog = goodPackFixture();
+    missingChangelog.files = missingChangelog.files.filter(f => f.path !== 'CHANGELOG.md');
+    assert.throws(() => checkPackedManifest(missingChangelog, { pkg, readmeText, repoFiles }), /缺少必要文件/);
 
     // exports 指向未打包文件 → 必须报错（通配符子路径不误报）。
     assert.throws(
@@ -201,6 +205,51 @@ test('发布脚本：打包清单必须含运行时与 skill 文件、README 相
     assert.throws(() => checkPackedManifest(badLock, { pkg, readmeText, repoFiles }), /package-lock\.json/);
 
     assert.deepEqual(collectRelativeLinks('[a](./docs/API.md#a) [b](https://example.com) [c](../x)'), ['./docs/API.md', '../x']);
+});
+
+test('发布脚本：GitHub Release 正文取自 CHANGELOG 对应版本段落，拒绝缺段、空段与前缀误配', () => {
+    const md = [
+        '# Changelog',
+        '',
+        '## [0.4.0] - 2027-01-01',
+        '',
+        '### 新增',
+        '- 支持 **外部覆盖内置**',
+        '',
+        '## [0.4.0-rc.1] - 2026-12-20',
+        '',
+        '- 预发布内容不应混入',
+        '',
+        '## [0.3.0]',
+        '',
+        '- 旧版本内容',
+        '',
+    ].join('\n');
+    const section = extractChangelogSection(md, '0.4.0');
+    assert.ok(section.includes('### 新增') && section.includes('支持 **外部覆盖内置**'));
+    assert.equal(section.includes('预发布内容不应混入'), false, '必须截断到下一个二级标题，三级子标题保留');
+    assert.equal(section.includes('旧版本内容'), false);
+    assert.throws(() => extractChangelogSection(md, '0.4'), /缺少版本段落/, '短版本号不得误配完整版本');
+    assert.throws(() => extractChangelogSection('## [0.4.0-rc.1]\n- 预发布\n', '0.4.0'), /缺少版本段落/);
+    assert.throws(() => extractChangelogSection('## [0.4.0]\n\n## [0.3.0]\n- 旧\n', '0.4.0'), /为空/);
+
+    const notes = buildReleaseNotes(md, {
+        version: '0.4.0',
+        tag: 'v0.4.0',
+        packageName: 'dsh-quota-board',
+        repository: 'lightrabbit/dsh-quota-board',
+    });
+    assert.ok(notes.startsWith(section));
+    assert.ok(notes.includes('## 安全与验证') && notes.includes('https://www.npmjs.com/package/dsh-quota-board/v/0.4.0'));
+    assert.ok(notes.includes('https://github.com/lightrabbit/dsh-quota-board/blob/v0.4.0/CHANGELOG.md'));
+    assert.equal(notes.includes('预发布内容不应混入'), false);
+
+    // 仓库真实的 CHANGELOG.md 顶部版本段落必须可被同一函数提取。
+    const realChangelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+    const topHeading = realChangelog.split(/\r?\n/).find(line => line.startsWith('## ['));
+    const match = topHeading ? /^## \[([^\]]+)\]/.exec(topHeading) : null;
+    assert.ok(match !== null, 'CHANGELOG.md 缺少二级版本标题');
+    assert.ok(extractChangelogSection(realChangelog, match[1]).length > 100);
 });
 
 test('发布脚本：真实候选 .tgz 的 SHA-256 与包内文件列表被逐项核对', () => {

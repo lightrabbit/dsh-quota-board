@@ -1,7 +1,8 @@
 /**
  * 发布包结构与发布身份校验：
  * - 本地 / 普通 CI：检查 npm pack 清单、exports 可达、skill 与运行时产物齐全、README 链接无死链；
- * - 发布 CI（--ci）：额外校验 tag、GitHub Verified 签名、离线 SSH 验签、远端 master HEAD 与 npm 版本未占用。
+ * - 发布 CI（--ci）：额外校验 tag、GitHub Verified 签名、离线 SSH 验签、远端 master HEAD、npm 版本未占用与 CHANGELOG 段落；
+ * - GitHub Release 正文（--release-notes）：取自 CHANGELOG.md 对应版本段落并附固定尾注。
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,6 +29,54 @@ export function collectRelativeLinks(markdown) {
     return [...new Set(links)];
 }
 
+/**
+ * 从 CHANGELOG.md 提取指定版本的正文段落（不含 `## [版本]` 标题行），到下一个二级标题或文末为止。
+ * 只匹配 `## [版本]` 或 `## [版本] ` 开头的二级标题，不会把 `0.4.0-rc.1` 或 `###` 子标题误配进来。
+ *
+ * @param markdown CHANGELOG 全文。
+ * @param version 不带 `v` 前缀的版本号（例如 `0.4.0`）。
+ * @returns 去掉首尾空白后的非空 Markdown 正文。
+ */
+export function extractChangelogSection(markdown, version) {
+    if (typeof markdown !== 'string' || typeof version !== 'string' || version.trim() === '') {
+        throw new Error('提取 CHANGELOG 段落需要非空全文与版本号');
+    }
+    const heading = `## [${version}]`;
+    const lines = markdown.split(/\r?\n/);
+    const start = lines.findIndex(line => line === heading || line.startsWith(`${heading} `));
+    if (start === -1) throw new Error(`CHANGELOG.md 缺少版本段落：${heading}`);
+    const rest = lines.slice(start + 1);
+    const nextHeading = rest.findIndex(line => line.startsWith('## '));
+    const body = rest.slice(0, nextHeading === -1 ? undefined : nextHeading).join('\n').trim();
+    if (body === '') throw new Error(`CHANGELOG.md 版本段落为空：${heading}`);
+    return body;
+}
+
+/**
+ * 用 CHANGELOG 对应版本段落生成 GitHub Release 正文，并附固定的安全与 npm 链接尾注。
+ *
+ * @param markdown CHANGELOG 全文。
+ * @param meta 发布元信息（`version`、`tag`、`packageName`、`repository`）。
+ * @returns 完整的 GitHub Release Markdown 正文。
+ */
+export function buildReleaseNotes(markdown, meta) {
+    const section = extractChangelogSection(markdown, meta.version);
+    return [
+        section,
+        '',
+        '---',
+        '',
+        '## 安全与验证',
+        '',
+        '- tag、提交及 tag 签名均使用 GitHub 已登记的维护者公钥验证。',
+        '- 发布包由审批前 job 构建与测试，审批后仅校验 SHA-256 并送入 npm 暂存区，不重新构建。',
+        '- npm 版本在维护者于 npm Staged Packages 完成 2FA 批准后才公开上架（若暂存被驳回请以 npm registry 实际版本为准）。',
+        `- npm：https://www.npmjs.com/package/${meta.packageName}/v/${meta.version}`,
+        `- 完整 CHANGELOG：https://github.com/${meta.repository}/blob/${meta.tag}/CHANGELOG.md`,
+        '',
+    ].join('\n');
+}
+
 /** 校验包内清单：必要运行时文件、exports 目标、README 链接可达、无禁带文件。 */
 export function checkPackedManifest(pack, { pkg, readmeText, repoFiles }) {
     if (!pack || pack.name !== pkg.name || pack.version !== pkg.version) {
@@ -48,6 +97,7 @@ export function checkPackedManifest(pack, { pkg, readmeText, repoFiles }) {
         'skills/quota-adapter-authoring/scripts/init-adapter.mjs',
         'skills/quota-adapter-authoring/scripts/verify-adapter.mjs',
         'README.md',
+        'CHANGELOG.md',
         'LICENSE',
     ];
     for (const file of required) {
@@ -146,6 +196,10 @@ export async function verifyCiIdentity(root, env = process.env) {
     const tag = env.GITHUB_REF_NAME ?? '';
     if (!TAG_PATTERN.test(tag)) throw new Error(`非法发布 tag：${tag}（须形如 v1.2.3 或 v1.2.3-rc.1）`);
     if (pkg.version !== tag.slice(1)) throw new Error(`package.json 版本 ${pkg.version} 与 tag ${tag} 不一致`);
+    // 在安装、人工审批与 npm 暂存之前先确认 CHANGELOG 有对应版本的非空段落，避免下游 release job 才失败。
+    const changelogPath = join(root, 'CHANGELOG.md');
+    if (!existsSync(changelogPath)) throw new Error('仓库缺少 CHANGELOG.md');
+    extractChangelogSection(readFileSync(changelogPath, 'utf8'), pkg.version);
     if (env.GITHUB_REF_TYPE !== 'tag' || env.GITHUB_REPOSITORY !== repository) {
         throw new Error('发布工作流只能由本仓库的版本 tag 触发');
     }
@@ -179,6 +233,22 @@ async function main() {
     const root = resolve(import.meta.dirname, '..');
     const args = process.argv.slice(2);
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const notesIdx = args.indexOf('--release-notes');
+    if (notesIdx >= 0) {
+        const outFile = args[notesIdx + 1];
+        if (!outFile) throw new Error('用法：verify-release.mjs --release-notes <输出文件> [预期版本]');
+        const expected = args[notesIdx + 2] ?? pkg.version;
+        if (pkg.version !== expected) throw new Error(`package.json 版本 ${pkg.version} 与预期发布版本 ${expected} 不一致`);
+        const notes = buildReleaseNotes(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), {
+            version: expected,
+            tag: `v${expected}`,
+            packageName: pkg.name,
+            repository: repositorySlug(pkg),
+        });
+        writeFileSync(resolve(outFile), notes, 'utf8');
+        console.log(`已用 CHANGELOG [${expected}] 段落生成 GitHub Release 说明：${outFile}`);
+        return;
+    }
     if (args.includes('--ci')) {
         await verifyCiIdentity(root);
         if (args.includes('--identity-only')) return;

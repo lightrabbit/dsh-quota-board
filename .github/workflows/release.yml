@@ -161,19 +161,6 @@ jobs:
             gh release upload "$TAG" "$package" --clobber
             exit 0
           fi
-          PKG_NAME="$(node -p "require('./package.json').name")"
-          previous="$(git tag --list 'v*.*.*' --sort=-version:refname | grep -Fxv "$TAG" | head -1 || true)"
-          if [ -n "$previous" ]; then range="${previous}..${TAG}"; else range="$TAG"; fi
-          {
-            echo '## 变更'
-            echo
-            git log --reverse --format='- %s (%h)' "$range"
-            echo
-            echo '## 安全与验证'
-            echo
-            echo '- tag、提交及 tag 签名均使用 GitHub 已登记的维护者公钥验证。'
-            echo '- 发布包由审批前 job 构建与测试，审批后仅校验 SHA-256 并送入 npm 暂存区，不重新构建。'
-            echo '- npm 版本在维护者于 npm Staged Packages 完成 2FA 批准后才公开上架（若暂存被驳回请以 npm registry 实际版本为准）。'
-            echo "- npm：https://www.npmjs.com/package/${PKG_NAME}/v/${VERSION}"
-          } > "${RUNNER_TEMP}/release-notes.md"
+          # 正文取自仓库 CHANGELOG.md 的 [VERSION] 段落（candidate 阶段已预检该段落非空）。
+          node scripts/verify-release.mjs --release-notes "${RUNNER_TEMP}/release-notes.md" "$VERSION"
           gh release create "$TAG" "$package" --verify-tag --title "$TAG" --notes-file "${RUNNER_TEMP}/release-notes.md"

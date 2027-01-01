@@ -57,7 +57,7 @@ pnpm run release:prepare -- 0.3.0-rc.2
 pnpm run release:prepare -- patch
 ```
 
-`scripts/prepare-release.mjs` 会依次检查：工作区干净、当前分支为 `master`、`commit.gpgsign=true` 且 `gpg.format=ssh`、远端 `master` 没有本地未包含的提交、本地新增提交与 HEAD 均签名有效；然后跑 `pnpm install --frozen-lockfile` 和 `pnpm run verify`（类型检查 + 严格 ESLint + 构建 + 全部离线测试 + 打包检查），确认本地与远端都没有同名 tag、npm registry 上该版本返回 404 未占用，再更新 `package.json` 版本号、创建 SSH 签名提交 `chore(release): 发布 vX.Y.Z` 与签名 annotated tag 并本地验签（版本号必须严格高于当前版本，禁止回退或重发同版本）。
+`scripts/prepare-release.mjs` 会依次检查：工作区干净、当前分支为 `master`、`commit.gpgsign=true` 且 `gpg.format=ssh`、远端 `master` 没有本地未包含的提交、本地新增提交与 HEAD 均签名有效；然后跑 `pnpm install --frozen-lockfile` 和 `pnpm run verify`（类型检查 + 严格 ESLint + 构建 + 全部离线测试 + 打包检查），确认本地与远端都没有同名 tag、npm registry 上该版本返回 404 未占用，再更新 `package.json` 版本号、创建 SSH 签名提交 `chore(release): 发布 vX.Y.Z` 与签名 annotated tag 并本地验签（版本号必须严格高于当前版本，禁止回退或重发同版本）。**该脚本不会自动修改 `CHANGELOG.md`**：运行前先把目标版本的 `## [X.Y.Z]` 段落写好并提交（CI 候选阶段会检查该段落存在且非空）。
 
 审查后**严格分两步推送（必须先推 `master` 再推 tag）**：
 
@@ -74,11 +74,11 @@ git push origin vX.Y.Z
 
 tag 只触发 `Release → candidate` job（只有 `contents: read` 权限），该 job 会：
 
-1. 校验 tag 格式（支持 `vX.Y.Z` 与 `vX.Y.Z-rc.N`）与 `package.json` 版本一致、属于本仓库。
+1. 校验 tag 格式（支持 `vX.Y.Z` 与 `vX.Y.Z-rc.N`）与 `package.json` 版本一致、属于本仓库，且 `CHANGELOG.md` 含该版本的非空段落。
 2. 通过 GitHub API 检查 HEAD 提交 `verified: true` 且 `reason: valid`、作者与提交者邮箱一致。
 3. 拉取维护者在 GitHub 登记的 SSH Signing keys，用 `ssh-keygen` 离线验证 HEAD 提交与 annotated tag 签名，且 tag 签名者与提交者邮箱一致。
 4. 确认 tag 指向远端 `master` 的 HEAD，且 npm registry 上该版本返回 **HTTP 404（未占用）**。
-5. `pnpm install --frozen-lockfile --ignore-scripts` 后跑 `pnpm run verify` 全套检查，再用 `npm pack --ignore-scripts` 生成候选 `.tgz`，并对**候选包实体文件**校验必要产物、`exports` 目标、随包 skill 关键文件（`SKILL.md`、脚手架与校验脚本）、README 相对链接随包可达、无 `package-lock.json` / `.env`。
+5. `pnpm install --frozen-lockfile --ignore-scripts` 后跑 `pnpm run verify` 全套检查，再用 `npm pack --ignore-scripts` 生成候选 `.tgz`，并对**候选包实体文件**校验必要产物、`exports` 目标、随包 skill 关键文件（`SKILL.md`、脚手架与校验脚本）、`CHANGELOG.md` 随包、README 相对链接随包可达、无 `package-lock.json` / `.env`。
 6. 计算候选包 SHA-256 并上传为 Actions artifact（保留 7 天），在运行摘要中列出版本、commit、包文件名、SHA-256 与本次提交清单。
 
 核对摘要与提交后，到 GitHub Actions 该次运行点击 **Review deployments → Approve and deploy**（`npm-publish` 环境）。点拒绝不会产生任何 npm 版本或 GitHub Release。
@@ -90,7 +90,7 @@ tag 只触发 `Release → candidate` job（只有 `contents: read` 权限），
   - **provenance 依然保留**：provenance 声明在上传暂存阶段就已用 Sigstore 签好并附在包元数据里，批准上架后正常显示 Provenance 徽章。
   - **为什么不加 `--json` 硬解析 `stageId`**：首次 CI 实跑（`0.3.0-rc.3`）发现 `npm stage publish` 已经上传成功并写入 Sigstore 后，返回的 JSON 顶层可能没有脚本预期的 `stageId` 字段，导致「已进暂存区但 job 误报失败」。因此改为由 npm 原生日志直接输出 `(staged with id ...)` 并用进程退出码判定上传成败，不再解析 npm 内部 JSON 字段。
 - 脚本在退出码为 0 后从本地候选字节计算并打印 `SHASUM (SHA-1)`（供你在 npm Staged Packages 页面直接核对）与 `integrity (SHA-512)`（供上架后核对），以及中文审批指引。若 npm 上已存在同版本（说明此前已批准上架），脚本核对远端 `dist.integrity` 与发布签名是否与候选完全一致：一致则幂等跳过重复暂存，不一致则立即报错终止。
-- 随后独立的 `release` job（`github-release` 环境，有 `contents: write`、无 OIDC）用**同一个候选 `.tgz`** 创建（或补齐上传）GitHub Release，附件字节与已暂存的包完全一致。注意此时 npm 版本可能尚在暂存区等你批准（Release 说明里已注明以 npm 侧 2FA 批准为准）。
+- 随后独立的 `release` job（`github-release` 环境，有 `contents: write`、无 OIDC）用**同一个候选 `.tgz`** 创建（或补齐上传）GitHub Release，附件字节与已暂存的包完全一致。Release 说明正文由 `scripts/verify-release.mjs --release-notes` 直接提取 `CHANGELOG.md` 中对应 `[VERSION]` 的段落生成（附固定的安全验证与 npm 链接尾注），不再拼接 `git log` 单行标题。注意此时 npm 版本可能尚在暂存区等你批准（Release 说明里已注明以 npm 侧 2FA 批准为准）。
 
 ## 5. 在 npm 手动选择并批准上架（第二道、也是最终生效的一步）
 
