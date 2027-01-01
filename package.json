@@ -55,6 +55,7 @@
     "icon.svg",
     "skills/",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dsh": {
